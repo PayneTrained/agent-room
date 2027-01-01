@@ -95,8 +95,31 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
 .voicebar #voiceText{flex:1;min-width:0}
 .voicebar.error .dot{background:var(--bad)}
 #talk[aria-pressed=true],#voiceChat[aria-pressed=true]{background:var(--chosen)}
+.made{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
+.turn .made{margin-top:10px}.turn:has(.made)>div:last-child{flex:1}.turn .made:has(>:only-child){grid-template-columns:minmax(0,480px)}
+.file{display:flex;flex-direction:column;min-width:0;padding:0;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:min(14px,var(--r));overflow:hidden}
+.file:hover{border-color:var(--edge)}
+.file .shot{width:100%;aspect-ratio:8/5;overflow:hidden;background:var(--ground);border-bottom:1px solid var(--line);display:grid;place-items:center;color:var(--soft)}
+.file img{width:100%;height:100%;object-fit:contain;display:block}.file img.page{object-fit:cover;object-position:top}
+.file pre{place-self:stretch;margin:0;border-radius:0;padding:10px 12px;font-size:12px;line-height:1.45;overflow:hidden;color:var(--ink)}
+.turn .file .shot:has(pre){aspect-ratio:auto;max-height:200px;flex:1}
+.file .name{padding:8px 12px;font-weight:600;overflow-wrap:anywhere}.file .name .soft{font-weight:400}
+.more{display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;margin-top:8px}.more button{min-height:32px;padding:0;text-decoration:underline;color:var(--soft);overflow-wrap:anywhere;text-align:left}
+.choice{margin-top:10px;padding:16px 18px 18px;background:var(--panel);border:1px solid var(--edge);border-radius:var(--r);display:grid;gap:12px}
+.choice h3{margin:0;font-size:calc(var(--fs) + 2px);line-height:1.3}
+.picks{display:grid;gap:10px}.picks.seen{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.picks button{display:flex;flex-direction:column;padding:0;text-align:left;background:var(--ground);border:1px solid var(--line);border-radius:min(14px,var(--r));overflow:hidden}
+.picks button:hover:enabled{border-color:var(--ink)}.picks .shot{width:100%;aspect-ratio:8/5;overflow:hidden;border-bottom:1px solid var(--line);display:grid;place-items:center;color:var(--soft)}.picks img{width:100%;height:100%;object-fit:contain;display:block}.picks img.page{object-fit:cover;object-position:top}
+.picks .words{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:12px 14px;width:100%}.picks .words>:nth-child(n+3){grid-column:2}
+.picks i{font-style:normal;font-weight:700;color:var(--soft)}.picks em{font-style:normal;font-weight:600;font-size:12px;padding:1px 8px;margin-left:8px;border-radius:99px;background:var(--chosen);white-space:nowrap}
+.picks button[aria-pressed=true]{border-color:var(--strong);box-shadow:0 0 0 1px var(--strong);opacity:1}
+.turn:has(.choice)>div:last-child{flex:1}
+.tabs{display:flex;gap:6px;padding:10px 32px 0}.tabs button{min-height:40px;color:var(--soft)}.tabs button[aria-selected=true]{background:var(--chosen);color:var(--ink);font-weight:600}
+#files{flex:1;overflow-y:auto;padding:20px 32px 28px}
+#viewer{inset:0;margin:auto;width:min(900px,calc(100vw - 48px));height:min(760px,calc(100vh - 48px));flex-direction:column;gap:14px;overflow:hidden}#viewer[open]{display:flex}
+#viewer h2{font-size:calc(var(--fs) + 2px);overflow-wrap:anywhere;min-width:0;flex:1}#viewer pre{flex:1;margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}#viewer::backdrop{background:#0006}
 .voices{display:grid;gap:12px}.voices select{width:100%;max-width:none}
-@media (max-width:860px){body{height:auto;min-height:100vh}#app{flex-direction:column}aside{width:auto}header,#log{padding-left:16px;padding-right:16px}form.send{margin:0 16px 16px}.voicebar{margin:0 16px 10px}#log{max-height:none}}
+@media (max-width:860px){.tabs,#files{padding-left:16px;padding-right:16px}body{height:auto;min-height:100vh}#app{flex-direction:column}aside{width:auto}header,#log{padding-left:16px;padding-right:16px}form.send{margin:0 16px 16px}.voicebar{margin:0 16px 10px}#log{max-height:none}}
 </style>
 </head>
 <body>
@@ -126,7 +149,9 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
         <button class="solid" id="stop" hidden>Stop both</button>
       </div>
     </header>
-    <div id="log" aria-live="polite"></div>
+    <div class="tabs" role="tablist"><button type="button" role="tab" id="chatTab" aria-controls="log" aria-selected="true">Chat</button><button type="button" role="tab" id="filesTab" aria-controls="files" aria-selected="false">Files</button></div>
+    <div id="log" role="tabpanel" aria-labelledby="chatTab" aria-live="polite"></div>
+    <div id="files" role="tabpanel" aria-labelledby="filesTab" hidden></div>
     <div class="voicebar" id="voiceBar" hidden><span class="dot" aria-hidden="true"></span><span id="voiceText" role="status"></span><button type="button" class="outline" id="skip" hidden>Skip</button></div>
     <form class="send" id="sendForm">
       <label class="soft" for="msg">Message the room</label>
@@ -144,6 +169,7 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
   </main>
   <aside><h2>Who's doing what</h2><div id="tasks" style="display:contents"></div></aside>
 </div>
+<dialog id="viewer" aria-labelledby="viewerName"><div class="row nowrap between"><h2 id="viewerName"></h2><button type="button" class="outline" id="viewerFolder">Show in folder</button><button type="button" class="solid" id="viewerClose">Close</button></div><pre id="viewerText" tabindex="0"></pre></dialog>
 <dialog id="settings" aria-labelledby="st">
   <form id="look">
     <div class="row between"><h2 id="st">Settings</h2><button type="button" class="solid" id="closeSettings">Done</button></div>
@@ -157,6 +183,7 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
     <fieldset><legend>Task list</legend><div class="opts"><label><input type="radio" name="tasks" value="right"><span>Right</span></label><label><input type="radio" name="tasks" value="left"><span>Left</span></label><label><input type="radio" name="tasks" value="hidden"><span>Hidden</span></label></div></fieldset>
     <fieldset><legend>Voice</legend><div class="voices">
       <label class="check"><input type="checkbox" id="readAloud"><span><b>Always read replies out loud</b><br><span class="soft">Voice chat reads them either way.</span></span></label>
+      <label class="check"><input type="checkbox" id="liveCall"><span><b>Live call with ChatGPT</b><br><span class="soft">ChatGPT hears your real voice and answers right away. Claude can't take sound, so it gets your words and a note on how you said them. Turn this off to keep your voice on this PC.</span></span></label>
       <label>Claude's voice<select id="claudeVoice"></select></label>
       <label>ChatGPT's voice<select id="chatgptVoice"></select></label>
       <div><label class="lab" for="speed">Talking speed <output id="speedOut"></output></label><input type="range" id="speed" min="0.7" max="1.8" step="0.1"></div>
@@ -200,7 +227,7 @@ function face(a) { const f = el('div', 'face', a === 'claude' ? 'C' : 'G'); f.se
 function message(m, last, running) {
   if (m.from === 'you') return el('div', 'you', m.text);
   if (m.from === 'app') {
-    const n = el('div', 'note'); n.append(el('div', '', m.text));
+    const n = el('div', 'note'); n.append(el('div', '', (m.request ? 'Passed on from the call: ' : '') + m.text));
     if (m.canContinue && last && !running) { const b = el('button', 'outline', 'Continue'); b.onclick = () => call('resume', { id: current }).catch(showError); n.append(b); }
     if (m.accounts && last && !running) { const b = el('button', 'solid', 'Go to sign-in'); b.onclick = () => $('newRoom').click(); n.append(' ', b); }
     return n;
@@ -208,9 +235,96 @@ function message(m, last, running) {
   const t = el('div', 'turn ' + m.from), body = el('div'), say = el('div', 'say');
   rich(say, m.text);
   body.append(el('div', 'who', NAMES[m.from]), say);
-  if (m.files?.length) body.append(el('div', 'soft files', 'Changed ' + m.files.join(', ')));
+  // Files already pictured on the card's options aren't shown twice.
+  const pictured = new Set(m.choice?.options.map((o) => o.file)), rest = (m.files || []).filter((f) => !pictured.has(f));
+  if (rest.length) body.append(...madeIn({ ...m, files: rest }));
+  if (m.choice) body.append(choiceCard(m));
   t.append(face(m.from), body);
   return t;
+}
+// ---------- choice cards ----------
+function choiceCard(m) {
+  const c = m.choice, room = current, box = el('div', 'choice'), list = el('div', 'picks' + (c.options.some((o) => o.file) ? ' seen' : ''));
+  box.dataset.message = m.id; box.dataset.closed = !!c.closed; box.setAttribute('role', 'group'); box.setAttribute('aria-label', c.question);
+  box.append(el('h3', '', c.question)); if (c.context) box.append(el('div', 'soft', c.context));
+  c.options.forEach((o, i) => {
+    const b = el('button'), words = el('div', 'words'), name = el('b', '', o.label);
+    if (i === c.recommended) name.append(el('em', '', 'Recommended'));
+    words.append(el('i', '', 'ABCD'[i]), name); if (o.detail) words.append(el('span', 'soft', o.detail));
+    if (c.picked === i) words.append(el('b', '', 'You picked this'));
+    if (o.file) b.append(picture({ file: o.file, at: m.at }));
+    b.append(words); b.type = 'button'; b.disabled = !!c.closed; if (c.closed) b.setAttribute('aria-pressed', c.picked === i);
+    b.onclick = () => { for (const x of list.children) x.disabled = true; call('choose', { id: room, message: m.id, option: i }).catch((e) => { for (const x of list.children) x.disabled = false; showError(e); }); };
+    list.append(b);
+  });
+  box.append(list);
+  const seen = c.options.filter((o) => o.file);
+  if (seen.length) { const more = el('div', 'more soft'); more.append('See full size:', ...seen.map((o) => { const b = el('button', '', o.label); b.type = 'button'; b.onclick = () => openFile(room, o.file); return b; })); box.append(more); }
+  box.append(el('div', 'soft', c.closed ? (c.picked === undefined ? 'You answered in the chat.' : 'Sent.') : 'Click one, or type something else below.'));
+  return box;
+}
+// ---------- the files they make ----------
+const shots = new Map(); // previews already fetched, so redrawing doesn't flicker
+const SEEN = new IntersectionObserver((all) => { for (const x of all) if (x.isIntersecting) { SEEN.unobserve(x.target); x.target.fill(); } }, { scrollMargin: '400px' });
+function paint(shot, p) {
+  const log = $('log'), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  show(shot, p);
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+function show(shot, p) {
+  if (p.kind === 'picture') { const i = el('img', p.page ? 'page' : ''); i.alt = ''; i.src = p.src; shot.replaceChildren(i); }
+  else if (p.kind === 'text') shot.replaceChildren(el('pre', '', p.text));
+  else shot.replaceChildren(el('span', '', p.kind === 'gone' ? 'No longer in the project' : 'No preview for this kind of file'));
+}
+function fileCard(f) {
+  const room = current, b = el('button', 'file'), name = el('div', 'name', f.file);
+  b.type = 'button'; b.onclick = () => openFile(room, f.file); b.setAttribute('aria-label', 'Open ' + f.file);
+  if (f.by) name.append(el('div', 'soft', `${NAMES[f.by]}, ${new Date(f.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`));
+  b.append(picture(f), name);
+  return b;
+}
+function picture(f) {
+  const room = current, id = [room, f.file, f.at].join('|'), shot = el('div', 'shot');
+  if (shots.has(id)) paint(shot, shots.get(id));
+  else { shot.append('Getting a picture'); shot.fill = () => call('preview', { id: room, file: f.file }).then((p) => { shots.set(id, p); if (shots.size > 80) shots.delete(shots.keys().next().value); paint(shot, p); }, () => paint(shot, { kind: 'none' })); SEEN.observe(shot); }
+  return shot;
+}
+// Pictures and pages come first. The rest are listed by name so a big change doesn't fill the chat.
+const looks = (f) => (/\.(html?|png|jpe?g|gif|webp|svg)$/i.test(f) ? 0 : 1);
+function madeIn(m) {
+  const all = [...m.files].sort((a, b) => looks(a) - looks(b)), box = el('div', 'made'), out = [box];
+  box.append(...all.slice(0, 4).map((file) => fileCard({ file, at: m.at })));
+  if (all.length > 4) { const more = el('div', 'more soft'); more.append('Also changed', ...all.slice(4, 24).map((f) => { const b = el('button', '', f); b.type = 'button'; b.onclick = () => openFile(current, f); return b; })); if (all.length > 24) more.append(`and ${all.length - 24} more`); out.push(more); }
+  return out;
+}
+const OUTSIDE = /\.(html?|png|jpe?g|gif|webp|svg|bmp|pdf|docx|xlsx|pptx|csv|mp3|wav|m4a|ogg|mp4|webm|mov)$/i; // the rest is read here
+async function openFile(room, file) {
+  try {
+    const text = OUTSIDE.test(file) ? null : (await call('read', { id: room, file })).text;
+    if (text === null) { if (await window.desktop?.openFile(room, file) === 'gone') throw new Error("That file isn't there any more."); return; }
+    $('viewerName').textContent = file; $('viewerText').textContent = text || '(empty)';
+    $('viewerFolder').onclick = () => window.desktop?.showFolder(room, file);
+    $('viewer').showModal(); $('viewerText').scrollTop = 0;
+  } catch (e) { showError(e); }
+}
+$('viewerClose').onclick = () => $('viewer').close();
+let tab = 'chat', filesFor = null;
+function showTab(t) {
+  tab = t; $('log').hidden = t !== 'chat'; $('files').hidden = t !== 'files';
+  for (const x of ['chat', 'files']) $(x + 'Tab').setAttribute('aria-selected', x === t);
+  if (t === 'chat') $('log').scrollTop = $('log').scrollHeight;
+}
+$('chatTab').onclick = () => showTab('chat');
+$('filesTab').onclick = () => { filesFor = null; showTab('files'); drawFiles(rooms.get(current)); };
+async function drawFiles(room) {
+  const now = room.id + '|' + room.messages.length;
+  if (filesFor === now) return;
+  filesFor = now;
+  const list = (await call('files', { id: room.id }).catch(() => ({ files: [] }))).files;
+  if (filesFor !== now) return;
+  $('filesTab').textContent = list.length ? `Files (${list.length})` : 'Files';
+  const box = el('div', 'made'); box.append(...list.map(fileCard));
+  $('files').replaceChildren(list.length ? box : el('p', 'note', 'Files they make will show up here.'));
 }
 function showError(e) { $('sendError').textContent = e.message; $('sendError').hidden = false; }
 let shownCount = 0, shownRoom = null;
@@ -222,6 +336,7 @@ function draw() {
   document.title = room.name + ' - Agent Room';
   $('title').textContent = room.name;
   $('where').textContent = room.folder;
+  drawFiles(room);
   $('stop').hidden = !room.running;
   $('switch').replaceChildren(...[...rooms.values()].map((r) => { const o = el('option', '', r.name + (r.running ? ' (working)' : '')); o.value = r.id; o.selected = r.id === current; return o; }));
   $('switch').hidden = rooms.size < 2;
@@ -232,6 +347,7 @@ function draw() {
   // Redraw the last one so its Continue button goes away at the right time.
   if (shownCount) { log.lastElementChild?.remove(); shownCount--; }
   for (; shownCount < room.messages.length; shownCount++) log.append(message(room.messages[shownCount], shownCount === room.messages.length - 1, room.running));
+  for (const box of log.querySelectorAll('.choice[data-closed=false]')) { const m = room.messages.find((x) => x.id === box.dataset.message); if (m?.choice.closed) box.replaceWith(choiceCard(m)); }
   if (!room.messages.length) log.append(el('div', 'note empty', "Say what you want to make. They'll split it up and get started."));
   if (room.running) { const b = el('div', 'turn busy ' + room.running.agent); b.append(face(room.running.agent), el('div', 'who', NAMES[room.running.agent] + ' ' + room.running.doing)); log.append(b); }
   if (atEnd) log.scrollTop = log.scrollHeight;
@@ -287,7 +403,7 @@ $('openForm').onsubmit = async (e) => {
 let sending = false;
 $('sendForm').onsubmit = async (e) => {
   e.preventDefault(); const text = $('msg').value.trim(); if (!text || sending) return;
-  sending = true; $('sendError').hidden = true;
+  sending = true; $('sendError').hidden = true; showTab('chat');
   try { await call('send', { id: current, text, to }); $('msg').value = ''; } catch (err) { showError(err); }
   sending = false;
 };
@@ -343,7 +459,7 @@ async function load() {
 draw();
 const es = new EventSource('/events');
 es.onopen = () => load().catch((e) => { $('openError').textContent = e.message; });
-es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); };
+es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); };
 </script>
 <script src="/voice/voice.js"></script>
 </body>

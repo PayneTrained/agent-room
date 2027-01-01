@@ -13,9 +13,14 @@ After that, new versions install on their own when you close the app.
 ## Voice
 
 - **Talk** turns what you say into text in the message box, so you can check it before sending.
-- **Voice chat** is a spoken conversation. Just talk, and they answer out loud in natural voices. Talk over them to interrupt, say "Claude" or "ChatGPT" first to ask just one of them, and say "stop" to stop their work.
+- **Voice chat** is a live call with ChatGPT when your ChatGPT account allows it. ChatGPT hears your real voice, and passes work to Claude with your words and a note on how you said them. Claude can't take sound, so it never hears the call itself.
+- **Regular voice chat** takes over when a live call can't start, or when you turn live calls off in Settings. Just talk, and they answer out loud in natural voices. Talk over them to interrupt, say "Claude" or "ChatGPT" first to ask just one of them, and say "stop" to stop their work.
 
-Your speech is turned into text, and their voices are made, on your own computer. Recordings never leave it.
+On a live call, your voice goes to OpenAI through your ChatGPT sign-in. With Talk and regular voice chat, your speech is turned into text, and their voices are made, on your own computer, and the sound never leaves it.
+
+## Files and choices
+
+The chat shows a picture of each file they make, and the Files tab lists them all. Click one to open it. When they need you to choose, a card with the options shows up in the chat. Click one to answer.
 
 ## Good to know
 

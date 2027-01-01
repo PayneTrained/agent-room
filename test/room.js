@@ -1,0 +1,75 @@
+// Files, choice cards and live calls, in the real app window with stand-in agents.
+const { spawn } = require('node:child_process');
+const attach = require('./attach.js');
+const fs = require('fs'), os = require('os'), path = require('path');
+const installed = process.argv[2];
+const shots = path.join(__dirname, '..', 'shots'); fs.mkdirSync(shots, { recursive: true });
+const ok = (n, c, x = '') => { console.log(c ? 'PASS' : 'FAIL', n, x); if (!c) process.exitCode = 1; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const T = fs.mkdtempSync(os.tmpdir() + '/ar-'), F = T + '/f'; fs.mkdirSync(F);
+const fake = path.join(__dirname, 'fake.js');
+const child = spawn(installed || require('electron'), [...(installed ? [] : ['--no-sandbox', path.join(__dirname, '..', 'app')]), '--remote-debugging-port=9335', '--enable-logging=stderr', '--autoplay-policy=no-user-gesture-required', ...(process.env.SCALE ? ['--force-device-scale-factor=' + process.env.SCALE] : []), '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(__dirname, 'mic.wav')],
+  { env: { ...process.env, ROOM_HOME: T, FAKE: F, CLAUDE_SCRIPT: fake, CODEX_SCRIPT: fake, ROOM_NODE: process.execPath, ROOM_NO_ASK: '1' }, stdio: ['ignore', 'ignore', fs.openSync(path.join(shots, 'room.log'), 'w')] });
+let pg; const errs = [];
+const until = async (x, ms = 15000) => { const end = Date.now() + ms; while (!(await pg.evaluate(x))) { if (Date.now() > end) throw new Error('timed out: ' + x); await wait(50); } };
+const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.existsSync(path.join(F, f))) { if (Date.now() > end) throw new Error('no ' + f); await wait(50); } return fs.readFileSync(path.join(F, f), 'utf8'); };
+(async () => {
+  pg = await attach(9335); pg.setDefaultTimeout(15000);
+  pg.on('pageerror', (e) => errs.push(String(e))); pg.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await until("document.querySelectorAll('.agent').length===2 && !openForm.querySelector('button.solid').disabled");
+  const folder = path.join(T, 'Snake game'); fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'mine.txt'), 'already here'); await wait(1500);
+  await pg.fill('#folder', folder); await pg.keyboard.press('Enter'); await pg.waitForSelector('#app:not([hidden])');
+
+  await pg.fill('#msg', 'MOCKUP please, two menus'); await pg.keyboard.press('Enter');
+  await until("document.querySelector('.choice')"); await until("!rooms.get(current).running");
+  await until("document.querySelectorAll('.picks img.page').length===2 && document.querySelectorAll('.turn .file img.page').length===1", 40000);
+  // The pictures must show the page itself, not a blank.
+  const colors = await pg.evaluate(async () => Promise.all([...document.querySelectorAll('.picks img')].map(async (i) => { await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [...x.getImageData(5, 5, 1, 1).data].slice(0, 3).join(); })));
+  ok('pictures of the mockups', colors[0] === '20,83,45' && colors[1] === '49,46,129', colors.join(' | '));
+  ok('code shows its first lines', await pg.evaluate("[...document.querySelectorAll('.turn .file pre')].some((x) => x.textContent.startsWith('const line0'))"));
+  ok('stops and waits for the choice', await pg.evaluate("rooms.get(current).messages.length===2"));
+  await pg.evaluate("log.scrollTop = log.scrollHeight"); await wait(300); await pg.screenshot({ path: path.join(shots, 'choice.png') });
+  await pg.evaluate("document.querySelector('.turn .made').scrollIntoView({block:'center'})"); await pg.screenshot({ path: path.join(shots, 'pictures.png') });
+
+  await pg.click('#filesTab'); await until("document.querySelectorAll('#files .file').length===4 && document.querySelectorAll('#files img').length===3", 30000);
+  ok('files tab lists what they made', await pg.evaluate("filesTab.textContent==='Files (4)' && !document.querySelector('#files').textContent.includes('mine.txt')"));
+  await pg.screenshot({ path: path.join(shots, 'files.png') });
+  await pg.click('#files .file:has-text("game.js")'); await until("viewer.open"); ok('reads code in the app', await pg.evaluate("viewerText.textContent.includes('line39')")); await pg.screenshot({ path: path.join(shots, 'viewer.png') }); await pg.click('#viewerClose');
+  ok('stays inside the project', await pg.evaluate("call('preview',{id:current,file:'../projects/settings.json'}).then((p)=>p.kind==='gone')"));
+
+  await pg.click('#chatTab'); await pg.click('.picks button:nth-child(2)');
+  await until("[...document.querySelectorAll('.say')].some((x)=>x.textContent.includes('building that one'))");
+  ok('the click reaches them', await pg.evaluate("rooms.get(current).messages.some((m)=>m.from==='you'&&m.text==='I pick \"Side list\".') && document.querySelector('.picks button:nth-child(2)').getAttribute('aria-pressed')==='true' && document.querySelector('.picks button').disabled"));
+  await until("!rooms.get(current).running", 30000);
+
+  // Live call. The newest kind is refused, so this also checks the step down to the older kind.
+  await pg.click('#voiceChat'); const offer = await file('offer');
+  const answer = await pg.evaluate(async (offer) => {
+    const far = window.far = new RTCPeerConnection(); far.ontrack = (e) => { const a = window.farSound = new Audio(); a.srcObject = new MediaStream([e.track]); a.muted = true; a.play(); const c = new AudioContext(), n = window.farLevel = c.createAnalyser(); c.resume(); c.createMediaStreamSource(a.srcObject).connect(n); };
+    const ac = new AudioContext(), o = ac.createOscillator(), d = ac.createMediaStreamDestination(); o.connect(d); o.start();
+    await far.setRemoteDescription({ type: 'offer', sdp: offer }); far.addTrack(d.stream.getTracks()[0], d.stream);
+    await far.setLocalDescription(await far.createAnswer());
+    await new Promise((r) => { if (far.iceGatheringState === 'complete') r(); far.onicegatheringstatechange = () => far.iceGatheringState === 'complete' && r(); setTimeout(r, 3000); });
+    return far.localDescription.sdp;
+  }, offer);
+  fs.writeFileSync(path.join(F, 'answer.tmp'), answer); fs.renameSync(path.join(F, 'answer.tmp'), path.join(F, 'answer'));
+  await until("voiceText.textContent.startsWith('On a call')", 20000); await pg.screenshot({ path: path.join(shots, 'call.png') });
+  let heard = 0;
+  for (const end = Date.now() + 20000; Date.now() < end && heard < 0.01;) { await wait(300); heard = Math.max(heard, await pg.evaluate("(() => { const d = new Float32Array(farLevel.fftSize); farLevel.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); })()")); }
+  ok('your real voice is sent', heard >= 0.01, heard);
+  await until("rooms.get(current).messages.some((m)=>m.request) && !rooms.get(current).running", 30000);
+  await wait(500);
+  const log = fs.readFileSync(path.join(F, 'call'), 'utf8').trim().split('\n').map(JSON.parse), asked = fs.readFileSync(path.join(F, 'log'), 'utf8').trim().split('\n').map(JSON.parse);
+  ok('Claude gets the words and the note', asked.at(-1).me === 'claude' && asked.at(-1).p.includes('They sounded excited'));
+  ok('your side stops Codex doing it twice', log.some((m) => m.method === 'turn/interrupt' && m.params.turnId === 'u-1'));
+  ok('Claude answers out loud on the call', log.some((m) => m.method === 'thread/realtime/appendSpeech' && /^Claude says: /.test(m.params.text)));
+  ok('only ChatGPT was asked to hear', await pg.evaluate("[...document.querySelectorAll('.note')].some((x)=>x.textContent.startsWith('Passed on from the call'))"));
+  await pg.click('#voiceChat'); await until("voiceBar.hidden && voiceChat.textContent==='Voice chat'"); await wait(600);
+  ok('hangs up', fs.readFileSync(path.join(F, 'call'), 'utf8').includes('thread/realtime/stop'));
+
+  fs.writeFileSync(path.join(F, 'nocall'), ''); await pg.click('#voiceChat');
+  await until("voiceText.textContent.includes('regular voice chat')", 20000); ok('falls back to regular voice chat', await pg.evaluate("voiceChat.textContent==='End voice chat'"), await pg.evaluate('voiceText.textContent'));
+  await pg.click('#voiceChat');
+  ok('no page errors', !errs.filter((e) => !/400|403|404/.test(e)).length, errs.filter((e) => !/400|403|404/.test(e)).join(' | '));
+  child.kill(); process.exit();
+})().catch(async (e) => { console.error('FAIL', e.message.slice(0, 400)); if (pg) { console.error(await pg.evaluate('openError.textContent+"|"+voiceText.textContent+"|"+sendError.textContent').catch(String), errs); await pg.screenshot({ path: path.join(shots, 'fail-room.png') }).catch(() => {}); } child.kill(); process.exit(1); });

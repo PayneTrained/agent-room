@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const createServer = require('./server.js');
 const createUpdates = require('./updates.js');
+const snap = require('./snap.js');
 
 app.setName('Agent Room');
 if (process.env.ROOM_HOME) app.setPath('userData', process.env.ROOM_HOME);
@@ -19,7 +20,7 @@ async function start() {
   const key = crypto.randomBytes(24).toString('hex');
   updates = createUpdates({ app, busy: () => room.busy(), changed: (s) => room?.announce({ type: 'update', update: s }) });
   room = createServer({
-    updates,
+    updates, snap,
     data: path.join(user, 'projects'),
     agentsDir: path.join(local, 'agents'),
     projectsDir: path.join(app.getPath('documents'), 'Agent Room Projects'),
@@ -78,9 +79,19 @@ async function start() {
     const r = await dialog.showOpenDialog(win, { title: 'Choose a project folder', properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  ipcMain.handle('show-folder', (e, id) => {
+  ipcMain.handle('show-folder', (e, id, file) => {
+    const f = mine(e) && file && room.fileOf(id, file);
+    if (f) return shell.showItemInFolder(f.path);
     const folder = mine(e) && room.folderOf(id);
     if (folder && fs.existsSync(folder)) shell.openPath(folder);
+  });
+  // Opens documents in the program they belong to. Anything that could run is only shown in its folder.
+  ipcMain.handle('open-file', async (e, id, file) => {
+    const f = mine(e) && room.fileOf(id, file);
+    if (!f) return 'gone';
+    if (f.open && !(await shell.openPath(f.path))) return 'opened';
+    shell.showItemInFolder(f.path);
+    return 'shown';
   });
   await win.loadURL(home);
 }

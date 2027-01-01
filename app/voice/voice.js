@@ -2,9 +2,9 @@
 'use strict';
 (() => {
   const RATE = 16000, FRAME = 0.1;
-  const DEFAULT = { read: false, claude: 'af_heart', chatgpt: 'am_michael', speed: 1 };
+  const DEFAULT = { read: false, live: true, claude: 'af_heart', chatgpt: 'am_michael', speed: 1 };
   let prefs = { ...DEFAULT };
-  let mode = 'off';          // off, talk (fills the message box) or chat (hands-free)
+  let mode = 'off';          // off, talk (fills the message box), chat (hands-free) or call (live, ChatGPT hears you)
   let mic = null, opening = 0, pending = 0;
   const say = (text, bad) => { $('voiceText').textContent = text; $('voiceBar').classList.toggle('error', !!bad); };
 
@@ -63,7 +63,7 @@
   }
   // Finds where speech starts and ends by comparing loudness with the quietest recent moment.
   // While they're talking, it takes a longer and louder sound to interrupt them.
-  function makeListener({ silence, limit, over, onSpeech, onEnd }) {
+  function makeListener({ silence, limit, over, onSpeech, onPause, onEnd }) {
     let frames = [], levels = [], loud = 0, quiet = 0, speaking = false;
     const reset = () => { frames = []; loud = 0; quiet = 0; speaking = false; };
     const collect = () => { const a = new Float32Array(frames.length * 1600); frames.forEach((f, i) => a.set(f, i * 1600)); return a; };
@@ -86,6 +86,7 @@
           return;
         }
         quiet = isLoud ? 0 : quiet + 1;
+        if (quiet === 4) onPause?.(collect()); // starts on the words early, in case you've finished
         if (quiet * FRAME >= silence || frames.length * FRAME >= limit) { const a = collect(); reset(); onEnd(a); }
       },
     };
@@ -192,8 +193,8 @@
     for (const m of room.messages) {
       if (seen.has(m.id)) continue;
       seen.add(m.id);
-      if (m.from === 'you' || m.quiet || !(prefs.read || mode === 'chat')) continue;
-      speak(m.from, m.text);
+      if (m.from === 'you' || m.quiet || m.live || m.request || mode === 'call' || !(prefs.read || mode === 'chat')) continue;
+      speak(m.from, m.text.slice(m.said || 0) + (m.choice ? ` ${m.choice.question} ${m.choice.options.map((o) => o.label).join(', or ')}?` : '')); // the start may have been said while it was being written
     }
     show();
   }
@@ -201,18 +202,26 @@
   function midway(d) { if (mode === 'chat' && d.room === current) speak(d.agent, d.text); }
 
   // ---------- the two ways to talk ----------
-  let listener = null, fading, carry = '';
+  let listener = null, fading, carry = '', early = null, line = null;
   function fault(e) { clearTimeout(fading); $('voiceBar').hidden = false; say(micProblem(e), true); fading = setTimeout(() => { $('voiceBar').classList.remove('error'); show(); }, 9000); }
   function show() {
     const bar = $('voiceBar'), room = rooms.get(current);
     $('talk').textContent = mode === 'talk' ? 'Stop talking' : 'Talk';
     $('talk').setAttribute('aria-pressed', mode === 'talk');
-    $('talk').disabled = mode === 'chat';
-    $('voiceChat').textContent = mode === 'chat' ? 'End voice chat' : 'Voice chat';
-    $('voiceChat').setAttribute('aria-pressed', mode === 'chat');
+    const on = mode === 'chat' || mode === 'call';
+    $('talk').disabled = on;
+    $('voiceChat').textContent = on ? 'End voice chat' : 'Voice chat';
+    $('voiceChat').setAttribute('aria-pressed', on);
     $('skip').hidden = !talking || held;
     if (bar.classList.contains('error')) return;
     bar.hidden = mode === 'off' && !talking && !pending;
+    if (mode === 'call') {
+      bar.dataset.state = line?.up ? 'listening' : 'busy';
+      if (!line?.up) say('Calling ChatGPT');
+      else if (room?.running) say(`On a call with ChatGPT. ${NAMES[room.running.agent]} ${room.running.doing}.`);
+      else say('On a call. ChatGPT can hear your voice, so just talk.');
+      return;
+    }
     bar.dataset.state = talking && !held ? 'speaking' : listener && !pending ? 'listening' : 'busy';
     if (talking && !held) say((talking.who === 'app' ? 'Reading an update' : `${NAMES[talking.who]} is ${talking.reply.begun ? 'talking' : 'about to talk'}`) + (mode === 'chat' && talking.reply.begun ? '. Talk to interrupt.' : ''));
     else if (pending) say(mode === 'chat' ? 'Got it' : 'Writing down what you said');
@@ -222,14 +231,54 @@
     else if (room?.running) say(`${NAMES[room.running.agent]} ${room.running.doing}. You can still talk, or say "stop".`);
     else say('Listening. Just start talking.');
   }
+  // A live call sends your real voice to ChatGPT and plays its voice back. If one can't start, regular voice chat takes over.
+  async function startCall() {
+    const mine = ++opening, room = current;
+    clearTimeout(fading); $('voiceBar').classList.remove('error');
+    mode = 'call'; const me = line = { up: false }; show();
+    const gone = () => mine !== opening;
+    try {
+      me.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      if (gone()) return drop(me);
+      const pc = me.pc = new RTCPeerConnection();
+      me.sound = new Audio(); me.sound.autoplay = true;
+      pc.ontrack = (e) => { me.sound.srcObject = e.streams[0] || new MediaStream([e.track]); me.sound.play().catch(() => {}); };
+      pc.addTrack(me.stream.getAudioTracks()[0], me.stream);
+      pc.createDataChannel('oai-events');
+      await pc.setLocalDescription(await pc.createOffer());
+      const { answer } = await call('call', { id: room, offer: pc.localDescription.sdp });
+      if (gone()) return drop(me);
+      await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+      await new Promise((resolve, reject) => {
+        const late = setTimeout(() => reject(new Error("The call couldn't connect.")), 15000);
+        const look = () => {
+          if (pc.connectionState === 'connected') { clearTimeout(late); resolve(); }
+          if (pc.connectionState === 'failed') { clearTimeout(late); reject(new Error("The call couldn't connect.")); if (me.up) callOver({ room, why: 'The connection was lost.' }); }
+        };
+        pc.onconnectionstatechange = look; look();
+      });
+      if (gone()) return drop(me);
+      me.up = true; me.room = room; show();
+    } catch (e) {
+      if (gone()) return drop(me);
+      const noMic = ['NotAllowedError', 'NotFoundError', 'NotReadableError'].includes(e.name);
+      stop();
+      if (noMic) return fault(e);
+      start('chat');
+      fault(new Error(`A live call couldn't start, so this is regular voice chat. ${e.message}`));
+    }
+  }
+  function drop(l) { l?.stream?.getTracks().forEach((t) => t.stop()); l?.pc?.close(); if (l?.sound) l.sound.srcObject = null; }
+  function callOver(d) { if (mode === 'call' && line?.up && d.room === line.room) { stop(); fault(new Error(d.why ? 'The call ended: ' + d.why : 'The call ended.')); } }
   async function start(kind) {
     const mine = ++opening;
     clearTimeout(fading); $('voiceBar').classList.remove('error');
-    carry = ''; mode = kind; show();
+    carry = ''; early = null; mode = kind; show();
     if (kind === 'chat') make(); // gets the voices ready while you start talking
     try {
       const l = makeListener({
-        silence: kind === 'chat' ? 1.1 : 2.5, limit: 120, over: () => !!talking,
+        silence: kind === 'chat' ? 0.9 : 2.5, limit: 120,
+        onPause: (audio) => { if (kind === 'chat') early = { size: audio.length, text: transcribe(audio) }; early?.text.catch(() => {}); }, over: () => !!talking,
         onSpeech: () => { if (kind === 'chat') hold(); show(); },
         onEnd: (audio) => { if (kind === 'talk') stop(); finish(kind, audio); },
       });
@@ -242,7 +291,8 @@
     } catch (e) { if (mine === opening) { stop(); fault(e); } }
   }
   function stop() {
-    opening++;
+    opening++; early = null;
+    if (line) { drop(line); line = null; if (rooms.has(seenRoom)) call('hangUp', { id: seenRoom }).catch(() => {}); }
     mic?.close(); mic = null; listener = null; mode = 'off'; release();
     $('voiceBar').style.setProperty('--level', 0);
     show();
@@ -256,7 +306,9 @@
     const room = current, who = to;
     pending++; show();
     try {
-      let text = await transcribe(audio);
+      // If nothing was said after the pause, the early words are the whole message.
+      const head = early; early = null;
+      let text = await (kind === 'chat' && head && audio.length - head.size <= 9600 ? head.text : transcribe(audio));
       if (kind === 'chat' && mode === 'chat' && room === current) {
         // You paused to think and then went on, so wait for the rest and send it as one message.
         carry = (carry + ' ' + text).trim();
@@ -285,7 +337,7 @@
     stop();
     if (audio) finish('talk', audio);
   };
-  $('voiceChat').onclick = () => { if (mode === 'chat') { stop(); if (!prefs.read) hush(); } else { if (mode === 'talk') stop(); start('chat'); } };
+  $('voiceChat').onclick = () => { if (mode === 'call') stop(); else if (mode === 'chat') { stop(); if (!prefs.read) hush(); } else { if (mode === 'talk') stop(); if (talking) hush(); if (prefs.live && agents.chatgpt?.state === 'ready') startCall(); else start('chat'); } };
   $('skip').onclick = hush;
 
   // ---------- settings ----------
@@ -295,17 +347,18 @@
       s.replaceChildren(...Object.entries(VOICES).map(([id, name]) => { const o = el('option', '', name); o.value = id; return o; }));
       s.value = voiceFor(who);
     }
-    $('readAloud').checked = prefs.read; $('speed').value = prefs.speed; $('speedOut').textContent = prefs.speed + 'x';
+    $('readAloud').checked = prefs.read; $('liveCall').checked = prefs.live; $('speed').value = prefs.speed; $('speedOut').textContent = prefs.speed + 'x';
   }
   let timer;
   const keep = () => { clearTimeout(timer); timer = setTimeout(() => call('settings', { voice: prefs }).catch(showError), 250); };
   const sample = (who) => { hush(); speak(who, `Hi, this is how ${NAMES[who]} sounds.`); };
   $('readAloud').onchange = (e) => { prefs.read = e.target.checked; if (!prefs.read && mode !== 'chat') hush(); keep(); };
+  $('liveCall').onchange = (e) => { prefs.live = e.target.checked; keep(); };
   for (const who of ['claude', 'chatgpt']) $(who + 'Voice').onchange = (e) => {
     prefs[who] = e.target.value; keep(); sample(who);
   };
   $('speed').oninput = (e) => { prefs.speed = +e.target.value; $('speedOut').textContent = prefs.speed + 'x'; keep(); };
   $('speed').onchange = () => sample('claude');
-  window.voice = { update: heard, midway, load: (v) => { prefs = { ...DEFAULT, ...v }; fill(); } };
+  window.voice = { update: heard, midway, callOver, load: (v) => { prefs = { ...DEFAULT, ...v }; fill(); } };
   show();
 })();

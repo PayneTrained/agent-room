@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path');
 const a = process.argv.slice(2);
 const isClaude = !a.includes('exec') && !a.includes('login');
 if (a.includes('status')) process.exit(0);
+if (a.includes('app-server')) return liveCall();
 let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
   const me = isClaude ? 'claude' : 'chatgpt';
   const cf = path.join(process.env.FAKE, me); const n = fs.existsSync(cf) ? +fs.readFileSync(cf) : 0; fs.writeFileSync(cf, String(n + 1));
@@ -10,6 +11,21 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
   const o = x => console.log(JSON.stringify(x));
   await new Promise(r => setTimeout(r, p.includes('SLOW') ? 60000 : 700));
   const room = (t, next) => '\n```room\n' + JSON.stringify({ tasks: t, next }) + '\n```';
+  const asked = p.split('New in the chat:')[1] || p;
+  if (isClaude && /answering: Which menu/.test(asked)) {
+    o({ type: 'system', subtype: 'init', session_id: 'c-1' });
+    return o({ type: 'result', is_error: false, result: 'Great, building that one.' + room([], 'done'), session_id: 'c-1' });
+  }
+  if (isClaude && /MOCKUP/.test(asked)) {
+    o({ type: 'system', subtype: 'init', session_id: 'c-1' });
+    const page = (bg, body) => `<!doctype html><style>body{margin:0;font:28px sans-serif;background:${bg};color:#fff;height:100vh;display:grid;place-content:center;gap:20px;text-align:center}a{display:block;background:#fff3;padding:20px 60px;border-radius:16px}</style>${body}<script>document.body.append('drawn by script');alert('hi')</script>`;
+    fs.writeFileSync('menu-buttons.html', page('#14532d', '<h1>Snake</h1><a>Play</a><a>High scores</a>'));
+    fs.writeFileSync('menu-list.html', page('#312e81', '<h1>Snake menu</h1><p>Play - Scores - Options</p>'));
+    fs.writeFileSync('game.js', Array.from({ length: 40 }, (_, i) => `const line${i} = ${i};`).join('\n'));
+    fs.writeFileSync('home.html', page('#7c2d12', '<h1>Title screen</h1>'));
+    for (const t of ['I made ', 'two menus. Have', ' a look and pick one.']) o({ type: 'stream_event', event: { delta: { type: 'text_delta', text: t } } });
+    return o({ type: 'result', is_error: false, session_id: 'c-1', result: 'I made two menus. Have a look and pick one.\n```room\n' + JSON.stringify({ tasks: [], next: 'ask', ask: { question: 'Which menu should I build?', context: 'Both work with the keyboard.', recommended: 0, options: [{ label: 'Big buttons', detail: 'Easy to hit, but fits fewer items.', file: 'menu-buttons.html' }, { label: 'Side list', detail: 'Fits everything, but looks plainer.', file: 'menu-list.html' }] } }) + '\n```' });
+  }
   if (isClaude) {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });
     if (p.includes('FAIL')) return o({ type: 'result', is_error: true, result: 'Not logged in · Please run /login', session_id: 'c-1' });
@@ -26,3 +42,28 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
     o({ type: 'turn.completed', usage: {} });
   }
 });
+
+// Stands in for ChatGPT's side of a live call. The test page plays the other end of the line.
+function liveCall() {
+  const F = process.env.FAKE, out = (m) => console.log(JSON.stringify(m)), note = (m) => fs.appendFileSync(path.join(F, 'call'), JSON.stringify(m) + '\n');
+  if (fs.existsSync(path.join(F, 'nocall'))) process.exit(1);
+  require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+    const m = JSON.parse(l); note(m);
+    if (m.method === 'thread/start') return out({ id: m.id, result: { thread: { id: 't-1' } } });
+    if (m.id) out({ id: m.id, result: {} });
+    if (m.method !== 'thread/realtime/start') return;
+    if (m.params.version === 'v3') return out({ method: 'thread/realtime/error', params: { threadId: 't-1', message: 'not on this plan' } });
+    fs.writeFileSync(path.join(F, 'offer'), m.params.transport.sdp);
+    const timer = setInterval(() => {
+      if (!fs.existsSync(path.join(F, 'answer'))) return;
+      clearInterval(timer);
+      out({ method: 'thread/realtime/sdp', params: { threadId: 't-1', sdp: fs.readFileSync(path.join(F, 'answer'), 'utf8') } });
+      setTimeout(() => {
+        out({ method: 'thread/realtime/transcript/done', params: { role: 'user', text: 'Ask Claude to make the snake faster.' } });
+        out({ method: 'thread/realtime/itemAdded', params: { item: { type: 'handoff_request', input_transcript: 'Claude, "make the snake faster". They sounded excited.' } } });
+        out({ method: 'turn/started', params: { threadId: 't-1', turn: { id: 'u-1' } } });
+        out({ method: 'thread/realtime/transcript/done', params: { role: 'assistant', text: 'Sure, Claude is on it.' } });
+      }, 2500);
+    }, 50);
+  });
+}

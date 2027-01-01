@@ -5,6 +5,7 @@
     "prepare-app": "node scripts/prepare.mjs",
     "build": "node scripts/prepare.mjs && electron-builder --win --x64 --config builder.json --publish never",
     "test:app": "node test/app.js",
+    "test:room": "node test/room.js",
     "test:windows": "node test/windows.js"
   },
   "devDependencies": {

@@ -30,6 +30,7 @@ const until = async (x, _a, o = {}) => { const end = Date.now() + (o.timeout || 
   // Notes everything sent to be spoken, as [voice, words].
   await pg.evaluate(() => { window.said = []; const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, t) { if (m.voice) said.push([m.voice, m.text]); return post.call(this, m, t); }; });
   await pg.fill('#folder', 'Voice test'); await pg.keyboard.press('Enter'); await pg.waitForSelector('#app:not([hidden])');
+  await pg.evaluate("liveCall.click()"); // this file checks regular voice chat, room.js checks live calls
   ok('isolated for speed', await pg.evaluate('crossOriginIsolated'));
   ok('camera refused', await pg.evaluate("navigator.mediaDevices.getUserMedia({video:true}).then(()=>false,e=>e.name==='NotAllowedError')"));
   let t0 = Date.now();
@@ -47,7 +48,7 @@ const until = async (x, _a, o = {}) => { const end = Date.now() + (o.timeout || 
   let said = await pg.evaluate('said'); console.log(JSON.stringify(said));
   ok('natural voice for each', said.some((x) => x[0] === 'af_heart')); ok('code not read', !said.some((x) => /let snake|```/.test(x[1])));
   ok('says what it is about to do', said.some((x) => /^On it/.test(x[1])));
-  ok('agents know you are talking', /TALKING with you out loud/.test(fs.readFileSync(F + '/log', 'utf8')));
+  ok('agents know you are talking', /TALKING with you out loud[\s\S]*Talk like you're on a call/.test(fs.readFileSync(F + '/log', 'utf8')));
   await pg.click('#voiceChat'); ok('chat ends and goes quiet', await pg.evaluate("voiceChat.textContent==='Voice chat' && voiceBar.hidden"));
   await until("!rooms.get(current).running", null, { timeout: 30000 });
   const quote = 'And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country. ';
