@@ -1,0 +1,24 @@
+name: Release to everyone
+# Run by hand from the Actions page. Sends the newest tested build of main to everyone who has the app.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Find the tested build
+        run: |
+          run=$(gh run list --workflow build.yml --branch main --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run" || { echo "::error::The newest code hasn't passed its Windows test yet."; exit 1; }
+          gh run download "$run" --name Agent-Room-Setup --dir out
+      - name: Publish
+        run: |
+          tag="v$(sed -n 's/^version: //p' out/latest.yml)"
+          gh release create "$tag" out/* --target "$GITHUB_SHA" --latest --title "Agent Room ${tag#v}" --notes "Download **Agent-Room-Setup.exe** and open it. If you already have version 2.1.0 or newer, it updates on its own."

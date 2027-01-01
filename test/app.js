@@ -2,6 +2,14 @@
 const { spawn } = require('node:child_process');
 const attach = require('./attach.js');
 let closing = false;
+// Speech to text can mishear a word, so this counts how many of the spoken words came through in order.
+const SPOKEN = 'and so my fellow americans ask not what your country can do for you ask what you can do for your country'.split(' ');
+function wordsRight(text) {
+  const got = text.toLowerCase().replace(/[^a-z ]/g, '').split(/ +/);
+  let row = new Array(got.length + 1).fill(0);
+  for (const w of SPOKEN) { const next = [0]; got.forEach((g, i) => next.push(g === w ? row[i] + 1 : Math.max(row[i + 1], next[i]))); row = next; }
+  return row.at(-1) / Math.max(SPOKEN.length, got.length);
+}
 const fs = require('fs'), os = require('os'), path = require('path');
 const installed = process.argv[2]; // path of an installed copy, or nothing to run from source
 const shots = path.join(__dirname, '..', 'shots'); fs.mkdirSync(shots, { recursive: true });
@@ -37,11 +45,11 @@ const until = async (x, _a, o = {}) => { const end = Date.now() + (o.timeout || 
   await until("voiceText.textContent==='Listening'", null, { timeout: 40000 }); await pg.screenshot({ path: path.join(shots, 'talk.png') });
   await until("voiceText.textContent.startsWith('Writing')", null, { timeout: 60000 }); t0 = Date.now();
   await until("msg.value", null, { timeout: 60000 });
-  const typed = await pg.inputValue('#msg'); ok('talk fills the box', /ask not what your country/i.test(typed), JSON.stringify(typed) + ' ' + (Date.now() - t0) + 'ms');
+  const typed = await pg.inputValue('#msg'); ok('talk fills the box, most words right', wordsRight(typed) >= 0.85, JSON.stringify(typed) + ' ' + (Date.now() - t0) + 'ms');
   ok('mic released', await pg.evaluate("talk.textContent==='Talk' && voiceBar.hidden")); ok('not sent by itself', await pg.locator('.you').count() === 0);
   await pg.fill('#msg', '');
   await pg.click('#voiceChat'); await pg.waitForSelector('.you', { timeout: 90000 });
-  ok('voice chat sends', /ask not/i.test(await pg.textContent('.you')));
+  const sent = await pg.textContent('.you'); ok('voice chat sends, most words right', wordsRight(sent) >= 0.85, JSON.stringify(sent));
   await until("!skip.hidden", null, { timeout: 20000 }); await pg.screenshot({ path: path.join(shots, 'chat.png') });
   await pg.waitForSelector('text=Both agree this is finished', { timeout: 60000 }); await until("skip.hidden", null, { timeout: 30000 });
   const said = await pg.evaluate('said'); console.log(JSON.stringify(said));
