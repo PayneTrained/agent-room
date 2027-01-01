@@ -1,0 +1,7 @@
+node_modules/
+out/
+out-next/
+shots/
+app/voice/models/
+app/voice/lib/
+app/updater-lib.js

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Room</title>
+<style>
+@font-face{font-family:"figtree";src:url(/fonts/figtree.woff2) format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:"nunito";src:url(/fonts/nunito.woff2) format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:"lexend";src:url(/fonts/lexend.woff2) format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:"jetbrains-mono";src:url(/fonts/jetbrains-mono.woff2) format("woff2");font-weight:100 1000;font-display:swap}
+:root{color-scheme:light;--ink:#17242d;--soft:#4d5f6a;--ground:#eef2f4;--panel:#fff;--line:#d3dce1;--edge:#7d8d97;--chosen:#dbe5ea;--strong:#17242d;--on-strong:#fff;--bad:#a3201b;--ring:#3b78c4;
+--claude-bg:#b4501c;--gpt-bg:#1d4f91;--mix:black;--keep:88%;--font:figtree;--fs:15px;--r:20px;--gap:20px;--pad:12px;--tip:min(4px,var(--r));
+--claude:color-mix(in srgb,var(--claude-bg) var(--keep),var(--mix));--gpt:color-mix(in srgb,var(--gpt-bg) var(--keep),var(--mix))}
+:root[data-theme=dark]{color-scheme:dark;--ink:#e8eef1;--soft:#a9b8c1;--ground:#12191e;--panel:#1e282f;--line:#34424b;--edge:#7f919c;--chosen:#36464f;--strong:#e8eef1;--on-strong:#12191e;--bad:#ff9c94;--ring:#8ebcff;--mix:white;--keep:40%}
+:root[data-spacing=tight]{--gap:10px;--pad:8px}:root[data-spacing=roomy]{--gap:32px;--pad:18px}
+:root[data-tasks=left] aside{order:-1}:root[data-tasks=hidden] aside{display:none}
+*{box-sizing:border-box}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;background:var(--ground);color:var(--ink);font:var(--fs)/1.5 var(--font),"Segoe UI",system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:calc(var(--r) + 2px);border:0;padding:0 18px;background:transparent}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.solid{background:var(--strong);color:var(--on-strong);font-weight:600}
+.outline{border:1px solid var(--ink);font-weight:600}
+h1,h2,p{margin:0}
+::placeholder{color:var(--soft);opacity:1}
+[hidden]{display:none!important}
+#app{display:flex;flex:1;min-height:0}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 32px;border-bottom:1px solid var(--line)}
+header h1{font-size:calc(var(--fs) + 5px)}
+.soft{color:var(--soft);font-size:calc(var(--fs) - 1px)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{min-height:44px;border:1px solid var(--line);border-radius:calc(var(--r) + 2px);background:var(--panel);padding:0 14px;max-width:220px}
+#log{flex:1;overflow-y:auto;padding:28px 32px;display:flex;flex-direction:column;gap:var(--gap)}
+.you{align-self:flex-end;max-width:min(560px,90%);background:var(--strong);color:var(--on-strong);padding:var(--pad) 18px;border-radius:var(--r) var(--r) var(--tip) var(--r);white-space:pre-wrap;overflow-wrap:anywhere}
+.turn{display:flex;gap:12px;max-width:720px}
+.turn>div:last-child{min-width:0}
+.face{flex:none;width:36px;height:36px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700}
+.claude .face{background:var(--claude-bg)}.chatgpt .face{background:var(--gpt-bg)}
+.who{font-weight:700}.claude .who{color:var(--claude)}.chatgpt .who{color:var(--gpt)}
+.say{background:var(--panel);padding:var(--pad) 18px;border-radius:var(--tip) var(--r) var(--r) var(--r);overflow-wrap:anywhere}
+.say p{white-space:pre-wrap}.say p+p,.say pre{margin:10px 0 0}
+pre{background:var(--ground);padding:12px;border-radius:8px;overflow-x:auto}
+code,pre{font-family:Consolas,ui-monospace,monospace;font-size:calc(var(--fs) - 1px)}
+.files{margin-top:6px;overflow-wrap:anywhere}
+.note{align-self:center;text-align:center;color:var(--soft);max-width:560px}
+.note button{margin-top:8px}
+.busy{align-items:center;font-weight:600}
+.busy .face{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.busy .face{animation:none}}
+form.send{margin:0 32px 24px;background:var(--panel);border-radius:var(--r);padding:14px 14px 14px 20px;display:flex;flex-direction:column;gap:8px}
+textarea{border:0;resize:none;width:100%;min-height:48px;max-height:200px;background:transparent}
+textarea:focus-visible{outline:0}
+form.send:focus-within{outline:2px solid var(--ring)}
+.between{justify-content:space-between}
+.pick button[aria-pressed=true]{background:var(--chosen);font-weight:600}
+.pick button{color:var(--soft)}.pick button[aria-pressed=true]{color:var(--ink)}
+aside{width:330px;background:var(--panel);padding:24px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+aside h2{font-size:calc(var(--fs) + 2px)}
+.task{display:flex;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.task b{font-weight:600;overflow-wrap:anywhere}
+.task .soft{white-space:nowrap}
+#start{margin:auto;padding:32px;width:min(560px,100%);display:flex;flex-direction:column;gap:20px}
+#start h1{font-size:30px;line-height:1.2}
+#start form{display:flex;flex-direction:column;gap:8px}
+#start label{font-weight:600}
+#start input{min-height:48px;border:1px solid var(--edge);border-radius:min(12px,var(--r));padding:0 14px;background:var(--panel);width:100%}
+.agent{padding:12px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.agent .row{min-height:44px}.nowrap{flex-wrap:nowrap!important}.nowrap button{flex:none}
+.agent input{min-height:44px;flex:1;min-width:0;border:1px solid var(--edge);border-radius:min(12px,var(--r));padding:0 14px;background:var(--panel)}
+progress{width:100%;height:10px;accent-color:var(--strong)}
+a{color:var(--gpt)}
+.error{color:var(--bad);font-weight:600}
+dialog{position:fixed;inset:16px 16px 16px auto;margin:0;width:min(340px,calc(100vw - 32px));max-height:none;height:auto;overflow-y:auto;border:1px solid var(--edge);border-radius:var(--r);padding:22px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px #0004;z-index:5}
+dialog form{display:flex;flex-direction:column;gap:18px}
+fieldset{border:0;padding:0;margin:0;min-width:0}legend,.lab{font-weight:600;padding:0;margin-bottom:6px;display:flex;justify-content:space-between;width:100%}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts label{position:relative;cursor:pointer}
+.opts input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.opts span{display:grid;place-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:min(12px,var(--r))}
+.opts input:checked+span{background:var(--strong);color:var(--on-strong);border-color:var(--strong);font-weight:600}
+.opts input:focus-visible+span{outline:3px solid var(--ring);outline-offset:2px}
+.opts .sw,.opts input:checked+.sw{width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--c)}
+.opts input:checked+.sw{box-shadow:0 0 0 3px var(--panel),0 0 0 6px var(--ink)}
+.swatches{gap:14px;padding:6px}
+input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
+.check{display:flex;gap:12px}.check input{width:20px;height:20px;flex:none}
+#updateBar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;padding:8px 16px;background:var(--chosen)}
+.voicebar{margin:0 32px 10px;padding:8px 8px 8px 18px;min-height:60px;background:var(--panel);border-radius:var(--r);display:flex;align-items:center;gap:12px}
+.voicebar .dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--soft)}
+.voicebar[data-state=listening] .dot{background:var(--ring);box-shadow:0 0 0 calc(var(--level,0)*12px) color-mix(in srgb,var(--ring) 35%,transparent)}
+.voicebar #voiceText{flex:1;min-width:0}
+.voicebar.error .dot{background:var(--bad)}
+#talk[aria-pressed=true],#voiceChat[aria-pressed=true]{background:var(--chosen)}
+.voices{display:grid;gap:12px}.voices select{width:100%;max-width:none}
+@media (max-width:860px){body{height:auto;min-height:100vh}#app{flex-direction:column}aside{width:auto}header,#log{padding-left:16px;padding-right:16px}form.send{margin:0 16px 16px}.voicebar{margin:0 16px 10px}#log{max-height:none}}
+</style>
+</head>
+<body>
+<div id="updateBar" role="status" hidden><span id="updateText"></span><button class="solid" id="updateNow">Restart and update</button></div>
+<div id="start" hidden>
+  <h1>Put Claude and ChatGPT on the same project</h1>
+  <div id="agents"></div>
+  <form id="openForm">
+    <label for="folder">Project name</label>
+    <div class="row nowrap"><input id="folder" autocomplete="off" placeholder="Snake game"><button type="button" class="outline" id="browse">Choose a folder</button></div>
+    <p class="soft">Type a name to make a new folder in Documents, or choose one you already have. Both agents can change files in it, so use a copy of anything you can't lose.</p>
+    <p class="error" id="openError" role="alert"></p>
+    <button class="solid">Open project</button>
+  </form>
+  <button class="outline" id="back" hidden>Back to your project</button>
+</div>
+<div id="app" hidden>
+  <main>
+    <header>
+      <div><h1 id="title"></h1><div class="soft" id="where"></div></div>
+      <div class="row">
+        <select id="switch" aria-label="Switch project"></select>
+        <button class="outline" id="voiceChat" aria-pressed="false">Voice chat</button>
+        <button class="outline" id="showFolder">Open folder</button>
+        <button class="outline" id="newRoom">New project</button>
+        <button class="outline" id="settingsBtn">Settings</button>
+        <button class="solid" id="stop" hidden>Stop both</button>
+      </div>
+    </header>
+    <div id="log" aria-live="polite"></div>
+    <div class="voicebar" id="voiceBar" hidden><span class="dot" aria-hidden="true"></span><span id="voiceText" role="status"></span><button type="button" class="outline" id="skip" hidden>Skip</button></div>
+    <form class="send" id="sendForm">
+      <label class="soft" for="msg">Message the room</label>
+      <textarea id="msg" rows="2" placeholder="Tell them what you want made"></textarea>
+      <p class="error" id="sendError" role="alert" hidden></p>
+      <div class="row between">
+        <div class="row pick" id="pick" role="group" aria-label="Who should answer">
+          <button type="button" data-to="both" aria-pressed="true">Both</button>
+          <button type="button" data-to="claude" aria-pressed="false">Just Claude</button>
+          <button type="button" data-to="chatgpt" aria-pressed="false">Just ChatGPT</button>
+        </div>
+        <div class="row"><button type="button" class="outline" id="talk" aria-pressed="false">Talk</button><button class="solid" id="sendBtn">Send</button></div>
+      </div>
+    </form>
+  </main>
+  <aside><h2>Who's doing what</h2><div id="tasks" style="display:contents"></div></aside>
+</div>
+<dialog id="settings" aria-labelledby="st">
+  <form id="look">
+    <div class="row between"><h2 id="st">Settings</h2><button type="button" class="solid" id="closeSettings">Done</button></div>
+    <fieldset><legend>Theme</legend><div class="opts"><label><input type="radio" name="theme" value="light"><span>Light</span></label><label><input type="radio" name="theme" value="dark"><span>Dark</span></label></div></fieldset>
+    <fieldset><legend>Claude's color</legend><div class="opts swatches"><label><input type="radio" name="claude" value="#b4501c" aria-label="Orange"><span class="sw" style="--c:#b4501c"></span></label><label><input type="radio" name="claude" value="#a32645" aria-label="Red"><span class="sw" style="--c:#a32645"></span></label><label><input type="radio" name="claude" value="#8b3a9e" aria-label="Purple"><span class="sw" style="--c:#8b3a9e"></span></label><label><input type="radio" name="claude" value="#7a5a12" aria-label="Gold"><span class="sw" style="--c:#7a5a12"></span></label></div></fieldset>
+    <fieldset><legend>ChatGPT's color</legend><div class="opts swatches"><label><input type="radio" name="chatgpt" value="#1d4f91" aria-label="Blue"><span class="sw" style="--c:#1d4f91"></span></label><label><input type="radio" name="chatgpt" value="#0f6b6b" aria-label="Teal"><span class="sw" style="--c:#0f6b6b"></span></label><label><input type="radio" name="chatgpt" value="#2b6a4d" aria-label="Green"><span class="sw" style="--c:#2b6a4d"></span></label><label><input type="radio" name="chatgpt" value="#5a45a8" aria-label="Violet"><span class="sw" style="--c:#5a45a8"></span></label></div></fieldset>
+    <fieldset><legend>Font</legend><div class="opts"><label><input type="radio" name="font" value="figtree"><span style="font-family:figtree">Figtree</span></label><label><input type="radio" name="font" value="nunito"><span style="font-family:nunito">Nunito</span></label><label><input type="radio" name="font" value="lexend"><span style="font-family:lexend">Lexend</span></label><label><input type="radio" name="font" value="jetbrains-mono"><span style="font-family:jetbrains-mono">JetBrains Mono</span></label></div></fieldset>
+    <div><label class="lab" for="size">Text size <output id="sizeOut"></output></label><input type="range" id="size" name="size" min="13" max="20" step="1"></div>
+    <fieldset><legend>Spacing</legend><div class="opts"><label><input type="radio" name="spacing" value="tight"><span>Tight</span></label><label><input type="radio" name="spacing" value="normal"><span>Normal</span></label><label><input type="radio" name="spacing" value="roomy"><span>Roomy</span></label></div></fieldset>
+    <div><label class="lab" for="corners">Round corners <output id="cornersOut"></output></label><input type="range" id="corners" name="corners" min="0" max="24" step="2"></div>
+    <fieldset><legend>Task list</legend><div class="opts"><label><input type="radio" name="tasks" value="right"><span>Right</span></label><label><input type="radio" name="tasks" value="left"><span>Left</span></label><label><input type="radio" name="tasks" value="hidden"><span>Hidden</span></label></div></fieldset>
+    <fieldset><legend>Voice</legend><div class="voices">
+      <label class="check"><input type="checkbox" id="readAloud"><span><b>Always read replies out loud</b><br><span class="soft">Voice chat reads them either way.</span></span></label>
+      <label>Claude's voice<select id="claudeVoice"></select></label>
+      <label>ChatGPT's voice<select id="chatgptVoice"></select></label>
+      <p class="soft" id="noVoices" hidden>Windows has no English voices installed. Add one in Windows Settings under Time &amp; language, then Speech.</p>
+      <div><label class="lab" for="speed">Talking speed <output id="speedOut"></output></label><input type="range" id="speed" min="0.7" max="1.8" step="0.1"></div>
+    </div></fieldset>
+    <label class="check" id="fixRow" hidden><input type="checkbox" id="fix"><span><b>ChatGPT file access fix</b><br><span class="soft">Turn this on only if ChatGPT says it can't write files. It uses a simpler Windows safety sandbox with weaker protection.</span></span></label>
+    <div class="row between"><div><b id="version"></b><div class="soft" id="updateState" role="status"></div></div><button type="button" class="outline" id="checkUpdate">Check for updates</button></div>
+    <button type="button" class="outline" id="reset">Reset the look</button>
+  </form>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT' };
+const STATE = { todo: 'To do', doing: 'Working', review: 'Checking', done: 'Done' };
+const rooms = new Map();
+let current = null, to = 'both', agents = {};
+
+async function call(name, data = {}) {
+  let r;
+  try { r = await fetch('/api/' + name, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-room': '1' }, body: JSON.stringify(data) }); }
+  catch { throw new Error("The app stopped working. Close it and open it again."); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+// Turns chat text into safe page elements. Never inserts raw HTML.
+function inline(parent, text) {
+  for (const part of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
+    if (/^`.+`$/.test(part)) parent.append(el('code', '', part.slice(1, -1)));
+    else if (/^\*\*.+\*\*$/.test(part)) parent.append(el('b', '', part.slice(2, -2)));
+    else if (part) parent.append(part);
+  }
+}
+function rich(box, text) {
+  text.split(/```[^\n]*\n([\s\S]*?)```/).forEach((seg, i) => {
+    if (i % 2) return box.append(el('pre', '', seg.replace(/\n$/, '')));
+    for (const para of seg.split(/\n{2,}/)) if (para.trim()) { const p = el('p'); inline(p, para.trim()); box.append(p); }
+  });
+}
+function face(a) { const f = el('div', 'face', a === 'claude' ? 'C' : 'G'); f.setAttribute('aria-hidden', 'true'); return f; }
+function message(m, last, running) {
+  if (m.from === 'you') return el('div', 'you', m.text);
+  if (m.from === 'app') {
+    const n = el('div', 'note'); n.append(el('div', '', m.text));
+    if (m.canContinue && last && !running) { const b = el('button', 'outline', 'Continue'); b.onclick = () => call('resume', { id: current }).catch(showError); n.append(b); }
+    if (m.accounts && last && !running) { const b = el('button', 'solid', 'Go to sign-in'); b.onclick = () => $('newRoom').click(); n.append(' ', b); }
+    return n;
+  }
+  const t = el('div', 'turn ' + m.from), body = el('div'), say = el('div', 'say');
+  rich(say, m.text);
+  body.append(el('div', 'who', NAMES[m.from]), say);
+  if (m.files?.length) body.append(el('div', 'soft files', 'Changed ' + m.files.join(', ')));
+  t.append(face(m.from), body);
+  return t;
+}
+function showError(e) { $('sendError').textContent = e.message; $('sendError').hidden = false; }
+let shownCount = 0, shownRoom = null;
+function draw() {
+  const room = rooms.get(current);
+  $('start').hidden = !!room; $('app').hidden = !room;
+  window.voice?.update(room);
+  if (!room) return drawStart();
+  document.title = room.name + ' - Agent Room';
+  $('title').textContent = room.name;
+  $('where').textContent = room.folder;
+  $('stop').hidden = !room.running;
+  $('switch').replaceChildren(...[...rooms.values()].map((r) => { const o = el('option', '', r.name + (r.running ? ' (working)' : '')); o.value = r.id; o.selected = r.id === current; return o; }));
+  $('switch').hidden = rooms.size < 2;
+  const log = $('log');
+  const atEnd = shownRoom !== room.id || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (shownRoom !== room.id) { log.replaceChildren(); shownCount = 0; shownRoom = room.id; }
+  log.querySelectorAll('.busy,.empty').forEach((x) => x.remove());
+  // Redraw the last one so its Continue button goes away at the right time.
+  if (shownCount) { log.lastElementChild?.remove(); shownCount--; }
+  for (; shownCount < room.messages.length; shownCount++) log.append(message(room.messages[shownCount], shownCount === room.messages.length - 1, room.running));
+  if (!room.messages.length) log.append(el('div', 'note empty', "Say what you want to make. They'll split it up and get started."));
+  if (room.running) { const b = el('div', 'turn busy ' + room.running.agent); b.append(face(room.running.agent), el('div', 'who', NAMES[room.running.agent] + ' ' + room.running.doing)); log.append(b); }
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  $('tasks').replaceChildren(...(room.tasks.length ? room.tasks.map((t) => {
+    const d = el('div', 'task'), l = el('div'); l.append(el('b', '', t.title), el('div', 'soft', t.owner)); d.append(l, el('div', 'soft', STATE[t.status])); return d;
+  }) : [el('p', 'soft', 'Their plan will show up here.')]));
+}
+function button(cls, text, fn) { const b = el('button', cls, text); b.type = 'button'; b.onclick = () => { b.disabled = true; fn().catch((e) => { b.disabled = false; $('openError').textContent = e.message; }); }; return b; }
+let drawnAgents = {};
+function drawAgent(a) {
+  const s = agents[a] || { state: 'checking' }, d = el('div', 'agent ' + a), top = el('div', 'row between');
+  d.dataset.agent = a;
+  top.append(el('div', 'who', NAMES[a]));
+  const act = (name, extra) => () => call(name, { agent: a, ...extra });
+  if (s.state === 'checking') top.append(el('div', 'soft', 'Checking'));
+  if (s.state === 'ready') top.append(el('div', 'soft', 'Signed in'));
+  if (s.state === 'missing') { const r = el('div', 'row'); r.append(el('span', 'soft', s.megabytes + ' MB download'), button('solid', 'Install', act('install'))); top.append(r); }
+  if (s.state === 'installing') top.append(el('div', 'soft', s.percent < 100 ? `Downloading, ${s.percent}%` : 'Unpacking'));
+  if (s.state === 'signed-out') top.append(button('solid', 'Sign in', act('login')));
+  if (s.state === 'signing-in') top.append(button('outline', 'Cancel', act('cancel')));
+  d.append(top);
+  if (s.state === 'installing') { const p = el('progress'); p.max = 100; if (s.percent < 100) p.value = s.percent; p.setAttribute('aria-label', 'Installing ' + NAMES[a]); d.append(p); }
+  if (s.state === 'signing-in') {
+    d.append(el('p', 'soft', 'Finish signing in on the page that opened in your browser.'));
+    if (s.url) { const l = el('a', '', "Page didn't open? Open it here."); l.href = s.url; l.target = '_blank'; l.rel = 'noreferrer'; d.append(l); }
+    if (s.takesCode) {
+      const r = el('div', 'row nowrap'), i = el('input'); i.placeholder = 'If the page gives you a code, paste it here'; i.setAttribute('aria-label', 'Sign-in code'); i.autocomplete = 'off';
+      const b = el('button', 'outline', 'Use code'); b.type = 'button'; b.onclick = () => call('code', { agent: a, code: i.value }).then(() => { i.value = ''; }, (e) => { $('openError').textContent = e.message; });
+      r.append(i, b); d.append(r);
+    }
+  }
+  if (s.error) { const e = el('p', 'error', s.error); e.setAttribute('role', 'alert'); d.append(e); }
+  return d;
+}
+function drawStart() {
+  for (const a of ['claude', 'chatgpt']) {
+    const now = JSON.stringify(agents[a]), old = $('agents').querySelector(`[data-agent=${a}]`);
+    if (old && drawnAgents[a] === now) continue; // leaves a half-typed code alone
+    drawnAgents[a] = now;
+    if (old) old.replaceWith(drawAgent(a)); else $('agents').append(drawAgent(a));
+  }
+  const usable = Object.values(agents).some((s) => s.state === 'ready');
+  $('openForm').querySelector('button.solid').disabled = !usable;
+  $('back').hidden = !rooms.size;
+}
+function go(id) { current = id; call('settings', { lastRoom: id || '' }).catch(() => {}); draw(); }
+
+$('openForm').onsubmit = async (e) => {
+  e.preventDefault(); $('openError').textContent = '';
+  try { const r = await call('open', { folder: $('folder').value }); rooms.set(r.id, r); $('folder').value = ''; go(r.id); $('msg').focus(); }
+  catch (err) { $('openError').textContent = err.message; }
+};
+let sending = false;
+$('sendForm').onsubmit = async (e) => {
+  e.preventDefault(); const text = $('msg').value.trim(); if (!text || sending) return;
+  sending = true; $('sendError').hidden = true;
+  try { await call('send', { id: current, text, to }); $('msg').value = ''; } catch (err) { showError(err); }
+  sending = false;
+};
+$('msg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('sendForm').requestSubmit(); } };
+$('pick').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; to = b.dataset.to; for (const x of $('pick').children) x.setAttribute('aria-pressed', x === b); };
+$('stop').onclick = () => call('stop', { id: current }).catch(showError);
+let previous = null;
+$('newRoom').onclick = () => { previous = current; current = null; draw(); $('folder').focus(); };
+$('browse').onclick = async () => { const f = await window.desktop?.pickFolder(); if (f) { $('folder').value = f; $('folder').focus(); } };
+$('showFolder').onclick = () => window.desktop?.showFolder(current);
+$('back').onclick = () => go(previous && rooms.has(previous) ? previous : [...rooms.keys()].pop());
+$('switch').onchange = (e) => go(e.target.value);
+$('settingsBtn').onclick = () => $('settings').open ? $('settings').close() : $('settings').show();
+$('closeSettings').onclick = () => { $('settings').close(); $('settingsBtn').focus(); };
+$('settings').onkeydown = (e) => { if (e.key === 'Escape') $('closeSettings').click(); };
+const DEFAULT_LOOK = { theme: 'light', claude: '#b4501c', chatgpt: '#1d4f91', font: 'figtree', size: 15, spacing: 'normal', corners: 20, tasks: 'right' };
+function applyLook(v, fill) {
+  const root = document.documentElement, f = $('look').elements;
+  root.dataset.theme = v.theme; root.dataset.spacing = v.spacing; root.dataset.tasks = v.tasks;
+  for (const [k, x] of [['--claude-bg', v.claude], ['--gpt-bg', v.chatgpt], ['--font', v.font], ['--fs', v.size + 'px'], ['--r', v.corners + 'px']]) root.style.setProperty(k, x);
+  $('sizeOut').textContent = v.size; $('cornersOut').textContent = v.corners;
+  if (fill) for (const k in v) f[k].value = v[k];
+}
+let saveTimer;
+function saveLook(v) { clearTimeout(saveTimer); saveTimer = setTimeout(() => call('settings', { look: v }).catch(showError), 250); }
+$('look').oninput = (e) => {
+  if (!e.target.name) return; // not one of the look controls
+  const v = Object.fromEntries(new FormData($('look'))); v.size = +v.size; v.corners = +v.corners;
+  applyLook(v); saveLook(v);
+};
+$('look').onsubmit = (e) => e.preventDefault();
+$('reset').onclick = () => { applyLook(DEFAULT_LOOK, true); saveLook(DEFAULT_LOOK); };
+function showUpdate(u) {
+  if (!u) return;
+  $('version').textContent = 'Agent Room ' + u.version;
+  $('updateState').textContent = u.error || { off: 'Updates are off in this copy', current: 'Updates install on their own', checking: 'Checking', downloading: `Downloading ${u.next}, ${u.percent}%`, ready: `${u.next} is ready to install` }[u.state];
+  $('checkUpdate').disabled = u.state !== 'current';
+  $('updateBar').hidden = u.state !== 'ready';
+  $('updateText').textContent = `Version ${u.next} is ready. It installs when you close the app.`;
+}
+$('checkUpdate').onclick = () => call('checkUpdate').catch(showError);
+$('updateNow').onclick = () => { $('updateNow').disabled = true; call('installUpdate').catch((e) => { $('updateNow').disabled = false; $('updateText').textContent = e.message; }); };
+$('fix').onchange = (e) => call('settings', { sandboxFix: e.target.checked }).catch(showError);
+
+async function load() {
+  const s = await call('state');
+  rooms.clear(); for (const r of s.rooms) rooms.set(r.id, r);
+  showUpdate(s.update); agents = s.agents; $('fix').checked = s.settings.sandboxFix; $('fixRow').hidden = !s.windows; if (!$('settings').open) { applyLook(s.settings.look, true); window.voice?.load(s.settings.voice); }
+  const saved = s.settings.lastRoom;
+  if (!current && !previous && rooms.has(saved)) current = saved;
+  draw();
+}
+draw();
+const es = new EventSource('/events');
+es.onopen = () => load().catch((e) => { $('openError').textContent = e.message; });
+es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); };
+</script>
+<script src="/voice/voice.js"></script>
+</body>
+</html>

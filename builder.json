@@ -1,0 +1,13 @@
+{
+  "appId": "app.agentroom.desktop",
+  "productName": "Agent Room",
+  "electronVersion": "45.8.3",
+  "electronLanguages": ["en-US"],
+  "copyright": "Copyright © 2027 Agent Room",
+  "directories": { "app": "app", "output": "out", "buildResources": "build" },
+  "files": ["**/*"],
+  "npmRebuild": false,
+  "publish": { "provider": "github", "owner": "PayneTrained", "repo": "agent-room" },
+  "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+  "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Agent-Room-Setup.${ext}", "deleteAppDataOnUninstall": false }
+}

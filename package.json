@@ -1,0 +1,19 @@
+{
+  "name": "agent-room-build",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node scripts/prepare.mjs",
+    "build": "node scripts/prepare.mjs && electron-builder --win --x64 --config builder.json --publish never",
+    "test:app": "node test/app.js",
+    "test:windows": "node test/windows.js"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@huggingface/transformers": "4.4.0",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
+  }
+}
