@@ -21,8 +21,14 @@ async function until(what, test, seconds) { const end = Date.now() + seconds * 1
   const yml = path.join(dir, 'resources', 'app-update.yml'), real = fs.readFileSync(yml, 'utf8');
   if (!/owner: PayneTrained/.test(real)) throw new Error('app-update.yml does not point at the download page');
   fs.writeFileSync(yml, 'provider: generic\nurl: http://127.0.0.1:8099/\nupdaterCacheDirName: agent-room-updater\n');
-  spawn(exe, ['--remote-debugging-port=9333'], { env: { ...process.env, ROOM_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ar-')) }, stdio: 'ignore' });
-  const pg = await attach(9333);
+  // The first copy can take a moment to let go of its port, so make sure it's gone and use another one.
+  const running = () => /Agent Room\.exe/.test(spawnSync('tasklist', ['/FI', 'IMAGENAME eq Agent Room.exe']).stdout.toString());
+  spawnSync('taskkill', ['/IM', 'Agent Room.exe', '/F', '/T']);
+  await until('first copy to close', () => !running(), 30);
+  const log = path.join(root, 'shots', 'update.log');
+  const child = spawn(exe, ['--remote-debugging-port=9334', '--enable-logging=stderr'], { env: { ...process.env, ROOM_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ar-')) }, stdio: ['ignore', 'ignore', fs.openSync(log, 'w')] });
+  child.on('exit', (code) => console.log('app closed, code', code));
+  const pg = await attach(9334).catch((e) => { console.log(fs.readFileSync(log, 'utf8').slice(-3000)); throw e; });
   await pg.waitForSelector('#updateBar:not([hidden])', { timeout: 120000 }); console.log('PASS update offered:', await pg.textContent('#updateText'));
   await pg.screenshot({ path: path.join(root, 'shots', 'update.png') });
   await pg.click('#updateNow');
