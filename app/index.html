@@ -159,7 +159,6 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
       <label class="check"><input type="checkbox" id="readAloud"><span><b>Always read replies out loud</b><br><span class="soft">Voice chat reads them either way.</span></span></label>
       <label>Claude's voice<select id="claudeVoice"></select></label>
       <label>ChatGPT's voice<select id="chatgptVoice"></select></label>
-      <p class="soft" id="noVoices" hidden>Windows has no English voices installed. Add one in Windows Settings under Time &amp; language, then Speech.</p>
       <div><label class="lab" for="speed">Talking speed <output id="speedOut"></output></label><input type="range" id="speed" min="0.7" max="1.8" step="0.1"></div>
     </div></fieldset>
     <label class="check" id="fixRow" hidden><input type="checkbox" id="fix"><span><b>ChatGPT file access fix</b><br><span class="soft">Turn this on only if ChatGPT says it can't write files. It uses a simpler Windows safety sandbox with weaker protection.</span></span></label>
@@ -344,7 +343,7 @@ async function load() {
 draw();
 const es = new EventSource('/events');
 es.onopen = () => load().catch((e) => { $('openError').textContent = e.message; });
-es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); };
+es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); };
 </script>
 <script src="/voice/voice.js"></script>
 </body>

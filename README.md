@@ -13,9 +13,9 @@ After that, new versions install on their own when you close the app.
 ## Voice
 
 - **Talk** turns what you say into text in the message box, so you can check it before sending.
-- **Voice chat** is hands-free. It sends what you say when you pause, and reads the replies out loud.
+- **Voice chat** is a spoken conversation. Just talk, and they answer out loud in natural voices. Talk over them to interrupt, say "Claude" or "ChatGPT" first to ask just one of them, and say "stop" to stop their work.
 
-Your speech is turned into text on your own computer. The recording never leaves it.
+Your speech is turned into text, and their voices are made, on your own computer. Recordings never leave it.
 
 ## Good to know
 

@@ -14,7 +14,7 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });
     if (p.includes('FAIL')) return o({ type: 'result', is_error: true, result: 'Not logged in · Please run /login', session_id: 'c-1' });
     fs.writeFileSync('snake.js', 'x');
-    o({ type: 'assistant', session_id: 'c-1', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: path.resolve('snake.js') } }] } });
+    o({ type: 'assistant', session_id: 'c-1', message: { content: [{ type: 'text', text: 'On it. I will write the snake file now.' }, { type: 'tool_use', name: 'Write', input: { file_path: path.resolve('snake.js') } }] } });
     await new Promise(r => setTimeout(r, 300));
     const txt = n === 0 ? "I'll take **movement**. ChatGPT, can you do the score list? <img src=x onerror=alert(1)>\n\n```js\nlet snake = [];\n```" + room([{ id: 'move', title: 'Snake movement', owner: 'Claude', status: 'review' }, { id: 'score', title: 'High score list', owner: 'ChatGPT', status: 'todo' }], 'continue')
       : 'I opened `scores.js` and it works as described.' + room([{ id: 'score', status: 'done' }], 'done');

@@ -114,7 +114,17 @@ function buildPrompt(room, agent, solo) {
     ? `The human wrote to you alone. ${NAMES[other(agent)]} will not reply now, so answer and set "next" to "done".`
     : 'It is your turn.';
   const rules = agent === 'chatgpt' && !memo.session ? rulesFor(agent) + '\n\n---\n\n' : '';
-  return `${rules}Project: ${room.name}\nTask list: ${tasks}\n\nNew in the chat:\n\n${lines.join('\n\n') || '(nothing new)'}\n\n${turn} Remember the room block at the end.`;
+  // Talking out loud needs a different kind of answer from typing.
+  const aloud = room.messages.findLast((m) => m.from === 'you')?.voice ? `
+
+The human is TALKING with you out loud and hears your words read by a voice. Have a normal spoken conversation:
+- Say one to three short sentences, the way a friendly person talks. No lists, headings, code, links or file paths in what you say. Put details in files instead.
+- Answer what they just said first. If they are chatting, asking or thinking out loud, just talk with them: change no files, and set "next" to "ask" so they can reply.
+- If they clearly want work done, first say one short sentence about what you're about to do, then do it, then say in a sentence or two how it went.
+- Their words come from speech recognition, so a word may be wrong. Go by what they most likely meant, and ask if it matters.` : '';
+  return `${rules}Project: ${room.name}\nTask list: ${tasks}\n\nNew in the chat:\n\n${lines.join('\n\n') || '(nothing new)'}\n\n${turn}${aloud}
+
+Remember the room block at the end.`;
 }
 
 function runAgent(room, agent, prompt, run) {
@@ -147,12 +157,21 @@ function runAgent(room, agent, prompt, run) {
       const r = path.relative(room.folder, path.resolve(room.folder, String(p)));
       return (r || '.').split(path.sep).join('/');
     };
+    // What an agent says before it goes on working. The last thing it says is the reply itself.
+    let words = '';
+    const wordsSoFar = (t) => { words = splitReply(String(t || '')).text; };
+    const stillWorking = () => {
+      if (words && !run.stopped) { const d = `data: ${JSON.stringify({ type: 'saying', room: room.id, agent, text: words.slice(0, 1000) })}\n\n`; for (const res of listeners) res.write(d); }
+      words = '';
+    };
     const onEvent = (e) => {
       if (agent === 'claude') {
         if (e.session_id) out.session = e.session_id;
         if (e.type === 'assistant' && !e.parent_tool_use_id) {
           for (const b of e.message?.content || []) {
+            if (b.type === 'text') wordsSoFar(b.text);
             if (b.type !== 'tool_use') continue;
+            stillWorking();
             const f = b.input?.file_path;
             if ((b.name === 'Edit' || b.name === 'Write') && f) { out.files.add(rel(f)); note(`is writing ${rel(f)}`); }
             else if (b.name === 'Read' && f) note(`is reading ${rel(f)}`);
@@ -166,12 +185,13 @@ function runAgent(room, agent, prompt, run) {
       } else {
         if (e.type === 'thread.started') out.session = e.thread_id;
         const it = e.item;
+        if (it && ['command_execution', 'file_change', 'mcp_tool_call', 'web_search'].includes(it.type)) stillWorking();
         if (it?.type === 'command_execution') note(e.type === 'item.started' ? 'is running a command' : 'is working');
         if (it?.type === 'file_change' && e.type === 'item.completed') {
           if (it.status === 'failed') out.blocked = true;
           else for (const c of it.changes || []) { out.files.add(rel(c.path)); note(`is writing ${rel(c.path)}`); }
         }
-        if (it?.type === 'agent_message' && e.type === 'item.completed') out.text = String(it.text || '');
+        if (it?.type === 'agent_message' && e.type === 'item.completed') { out.text = String(it.text || ''); wordsSoFar(it.text); }
         if (e.type === 'turn.failed') out.error = String(e.error?.message || 'ChatGPT stopped with an error.');
       }
     };
@@ -279,7 +299,7 @@ async function work(room, to) {
       const humanSpoke = room.messages.filter((m) => m.from === 'you').length > humanBefore;
       if (solo) { if (humanSpoke) again = room.messages.findLast((m) => m.from === 'you').to; break; }
       if (humanSpoke) finished = 0;
-      else if (block.next === 'ask') { addMessage(room, 'app', `${NAMES[agent]} is waiting for your answer.`); break; }
+      else if (block.next === 'ask') { addMessage(room, 'app', `${NAMES[agent]} is waiting for your answer.`, { quiet: true }); break; }
       else if (block.next === 'done') {
         // Both must agree that it's finished.
         if (++finished >= 2) { addMessage(room, 'app', 'Both agree this is finished.'); break; }
@@ -302,7 +322,7 @@ const page = fs.readFileSync(path.join(__dirname, 'index.html'));
 const allowedHosts = new Set(); // filled in once the port is known
 // Lets the speech model use more than one processor core.
 const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' };
-const VOICE_FILES = /^(?:voice|worker|worklet)\.js$|^lib\/[\w.-]+\.(?:m?js|wasm)$|^models\/whisper-base\.en\/(?:onnx\/)?\w+\.(?:json|onnx)$/;
+const VOICE_FILES = /^(?:voice|worker|worklet|speaker)\.js$|^lib\/[\w.-]+\.(?:m?js|wasm)$|^models\/(?:whisper-base\.en|kokoro)\/(?:onnx\/|voices\/)?\w+\.(?:json|onnx|bin)$/;
 const VOICE_TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
 class Oops extends Error {}
 async function body(req) {
@@ -355,12 +375,12 @@ const api = {
   async code({ agent, code }) { if (!String(code || '').trim()) throw new Oops('Paste the code first.'); agents.code(known(agent), code); return {}; },
   async cancel({ agent }) { agents.cancel(known(agent)); return {}; },
   async open({ folder }) { return publicRoom(createRoom(folder)); },
-  async send({ id, text, to }) {
+  async send({ id, text, to, voice }) {
     const room = getRoom(id);
     const msg = String(text || '').trim();
     if (!msg) throw new Oops('Type a message first.');
     if (!['both', 'claude', 'chatgpt'].includes(to)) to = 'both';
-    addMessage(room, 'you', msg, { to });
+    addMessage(room, 'you', msg, { to, ...(voice === true && { voice: true }) });
     if (!runs.has(room.id)) work(room, to);
     return {};
   },
