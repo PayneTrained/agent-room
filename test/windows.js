@@ -1,8 +1,8 @@
 // On real Windows: installs the app, checks voice, then lets it update itself from a local test page.
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
 const asar = import('@electron/asar');
-const { _electron } = require('playwright-core');
+const attach = require('./attach.js');
 const root = path.join(__dirname, '..');
 const dir = path.join(process.env.LOCALAPPDATA, 'Programs', 'agent-room'), exe = path.join(dir, 'Agent Room.exe');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,8 +21,8 @@ async function until(what, test, seconds) { const end = Date.now() + seconds * 1
   const yml = path.join(dir, 'resources', 'app-update.yml'), real = fs.readFileSync(yml, 'utf8');
   if (!/owner: PayneTrained/.test(real)) throw new Error('app-update.yml does not point at the download page');
   fs.writeFileSync(yml, 'provider: generic\nurl: http://127.0.0.1:8099/\nupdaterCacheDirName: agent-room-updater\n');
-  const app = await _electron.launch({ executablePath: exe, env: { ...process.env, ROOM_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ar-')) } });
-  const pg = await app.firstWindow();
+  spawn(exe, ['--remote-debugging-port=9333'], { env: { ...process.env, ROOM_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ar-')) }, stdio: 'ignore' });
+  const pg = await attach(9333);
   await pg.waitForSelector('#updateBar:not([hidden])', { timeout: 120000 }); console.log('PASS update offered:', await pg.textContent('#updateText'));
   await pg.screenshot({ path: path.join(root, 'shots', 'update.png') });
   await pg.click('#updateNow');

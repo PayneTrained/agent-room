@@ -1,5 +1,7 @@
 // Runs the whole app with a recorded voice as the microphone and stand-in agents.
-const { _electron } = require('playwright-core');
+const { spawn } = require('node:child_process');
+const attach = require('./attach.js');
+let closing = false;
 const fs = require('fs'), os = require('os'), path = require('path');
 const installed = process.argv[2]; // path of an installed copy, or nothing to run from source
 const shots = path.join(__dirname, '..', 'shots'); fs.mkdirSync(shots, { recursive: true });
@@ -8,10 +10,13 @@ const until = async (x, _a, o = {}) => { const end = Date.now() + (o.timeout || 
 (async () => {
   const T = fs.mkdtempSync(os.tmpdir() + '/ar-'), F = T + '/f'; fs.mkdirSync(F); fs.mkdirSync(T + '/docs');
   const fake = path.join(__dirname, 'fake.js');
-  const app = await _electron.launch({ executablePath: installed || require('electron'),
-    args: [...(installed ? [] : ['--no-sandbox', path.join(__dirname, '..', 'app')]), '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(__dirname, 'mic.wav'), '--autoplay-policy=no-user-gesture-required'],
-    env: { ...process.env, ROOM_HOME: T, FAKE: F, CLAUDE_SCRIPT: fake, CODEX_SCRIPT: fake, ROOM_NODE: process.execPath, ROOM_NO_ASK: '1', HOME: T, USERPROFILE: T } });
-  const pg = await app.firstWindow(); const errs = []; pg.setDefaultTimeout(15000); global.pg = pg; global.errs = errs;
+  // Starts it the way Windows does, then attaches to its window.
+  const child = spawn(installed || require('electron'), [...(installed ? [] : ['--no-sandbox', path.join(__dirname, '..', 'app')]), '--remote-debugging-port=9333', '--enable-logging=stderr',
+    '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(__dirname, 'mic.wav'), '--autoplay-policy=no-user-gesture-required'],
+    { env: { ...process.env, ROOM_HOME: T, FAKE: F, CLAUDE_SCRIPT: fake, CODEX_SCRIPT: fake, ROOM_NODE: process.execPath, ROOM_NO_ASK: '1' }, stdio: ['ignore', 'ignore', fs.openSync(path.join(shots, 'app.log'), 'w')] });
+  child.on('exit', (code) => { if (!closing) console.log('FAIL app closed by itself, code', code); });
+  global.child = child;
+  const pg = await attach(9333); const errs = []; pg.setDefaultTimeout(15000); global.pg = pg; global.errs = errs;
   pg.on('pageerror', (e) => errs.push(String(e))); pg.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await until("document.querySelectorAll('.agent').length===2 && !openForm.querySelector('button.solid').disabled"); await pg.waitForTimeout(800);
   console.log('real voices:', JSON.stringify(await pg.evaluate("new Promise((r) => setTimeout(() => r(speechSynthesis.getVoices().map((v) => v.name)), 1000))")));
@@ -50,5 +55,5 @@ const until = async (x, _a, o = {}) => { const end = Date.now() + (o.timeout || 
   await pg.click('#closeSettings'); const k = await pg.evaluate('said.length');
   await pg.fill('#msg', 'again'); await pg.keyboard.press('Enter'); await until('said.length>'+k, null, {timeout:20000}); ok('read aloud setting works', true);
   ok('no page errors', !errs.filter((e) => !/403|404/.test(e)).length, errs.join(' | '));
-  await app.close();
-})().catch(async (e) => { console.error('FAIL', e.message.slice(0,300), errs, await pg.evaluate('openError.textContent+"|"+voiceText.textContent+"|"+sendError.textContent').catch(String)); await pg.screenshot({path: path.join(shots, 'fail.png')}); process.exit(1); });
+  closing = true; child.kill(); process.exit();
+})().catch(async (e) => { closing = true; console.error('FAIL', e.message.slice(0, 300), global.errs); if (!global.pg) { child.kill(); process.exit(1); } console.error(await pg.evaluate('openError.textContent+"|"+voiceText.textContent+"|"+sendError.textContent').catch(String)); await pg.screenshot({path: path.join(shots, 'fail.png')}); child.kill(); process.exit(1); });
