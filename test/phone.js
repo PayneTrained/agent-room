@@ -77,6 +77,11 @@ const until = async (p, x, ms = 15000) => { const end = Date.now() + ms; while (
   await ph.tap('#menuBtn'); await ph.screenshot({ path: path.join(shots, 'phone-menu.png') }); await ph.tap('#menu .line:has-text("Files they made")'); await until(ph, "document.querySelectorAll('#view .line').length>0"); await ph.tap('#view .line:has-text("home.html")'); await until(ph, "document.querySelector('#view img')"); await ph.tap('#view .top button'); ok('files open on the phone', true);
   await ph.evaluate("for (const d of document.querySelectorAll('dialog[open]')) d.close()"); await ph.tap('#tasksBtn'); await until(ph, "document.getElementById('tasks').open"); await ph.tap('#tasks .top button'); await ph.screenshot({ path: path.join(shots, 'phone-chat.png') });
 
+  // Two threads in one project are told apart.
+  await ph.evaluate("for (const d of document.querySelectorAll('dialog[open]')) d.close()"); await pg.evaluate("call('newThread', { id: current })");
+  await until(ph, "rooms.size === 2 && [...rooms.values()].every((r) => r.name.startsWith('Snake game: '))"); await until(ph, "$('title').textContent.startsWith('Snake game: ')"); ok('threads are told apart on the phone', await ph.evaluate("[...rooms.values()].some((r) => r.name === 'Snake game: New thread')"), await ph.textContent('#title'));
+  await ph.tap('#menuBtn'); await wait(300); await ph.screenshot({ path: path.join(shots, 'phone-threads.png') }); await ph.evaluate("for (const d of document.querySelectorAll('dialog[open]')) d.close()");
+
   // Ending it.
   await pg.click('#phoneBox button:has-text("Remove")'); await until(ph, "!$('gate').hidden"); ok('removing a phone shuts it out', await ph.evaluate("fetch('/api/files', { method: 'POST', headers: { 'x-agent-room': '1' }, body: '{}' }).then((r) => r.status)") === 401);
   await pg.click('#phoneOn'); await wait(700); ok('off closes the way in', await raw({ host: HOST }).then(() => false, () => true) && fs.readFileSync(path.join(F, 'ts-config'), 'utf8') === '{}');

@@ -36,6 +36,10 @@ Turn on "Use Agent Room from my phone" in Settings and follow the steps there. Y
 
 It's off until you turn it on. The link works only between your own devices, each phone needs a code from your PC, and you can remove a phone at any time. Your PC has to be on with Agent Room open. A phone can't change Settings or start programs by itself. Turning on HTTPS in Tailscale puts your PC's Tailscale name on a public list of web certificates, so rename the PC in Tailscale first if its name is private.
 
+## Threads
+
+Each project can have many threads, listed under it in the sidebar. A thread has its own chat, tasks and helpers, and all of them use the same project folder. They can work at the same time, and each one is told what the others are doing. Threads name themselves. Click the name above the chat to change it.
+
 ## Sounds
 
 A soft note plays when one of them writes, and two rising notes play when they need you or are finished. Choose which ones you hear under Notification sound in Settings. Sounds stay off while voice is on.

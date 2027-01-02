@@ -122,7 +122,7 @@ function draw() {
   if (list.length !== log.children.length || list.some((n, i) => log.children[i] !== n)) log.replaceChildren(...list);
   need(room);
   const others = [...rooms.values()].filter((r) => r !== room && waits(r));
-  $('news').hidden = !others.length; if (others.length) { $('news').textContent = others.length === 1 ? `They need you in ${others[0].name}` : `They need you in ${others.length} other projects`; $('news').onclick = () => others.length === 1 ? go(others[0].id) : showMenu(); }
+  $('news').hidden = !others.length; if (others.length) { $('news').textContent = others.length === 1 ? `They need you in ${others[0].name}` : `They need you in ${others.length} other chats`; $('news').onclick = () => others.length === 1 ? go(others[0].id) : showMenu(); }
   if (atEnd) log.scrollTop = log.scrollHeight;
   if ($('menu').open) showMenu(); if ($('tasks').open) showTasks();
 }

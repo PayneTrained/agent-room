@@ -72,6 +72,22 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   await pg.evaluate('rooms.get(current).tasks = keepTasks; draw()');
   ok('helpers finish', await pg.evaluate("helpersNote.textContent==='All finished' && !log.textContent.includes('Helper:')"));
 
+  // Threads: two chats in one folder, working at the same time.
+  const first = await pg.evaluate('current'), count = () => pg.evaluate("document.querySelectorAll('#projects .thread:not(.add)').length");
+  ok('threads name themselves', (await pg.textContent('#thread')) === 'Build the snake game', await pg.textContent('#thread'));
+  await pg.fill('#msg', 'half typed'); await pg.click('#newThread'); await until("current !== '" + first + "' && rooms.get(current).title === 'New thread'");
+  ok('a new thread starts empty', await count() === 2 && await pg.evaluate("!rooms.get(current).messages.length && msg.value === ''"));
+  await pg.click('#newThread'); await wait(300); ok('empty ones do not pile up', await count() === 2);
+  const second = await pg.evaluate('current'); await pg.click('#projects .thread:has-text("Build the snake game")'); ok('keeps what you were typing', await pg.evaluate("msg.value === 'half typed'"));
+  await say('HELPERS again'); await until('rooms.get(current).running'); await pg.click('#projects .thread:has-text("New thread"):not(.add)'); await pg.fill('#msg', 'Make the sound effects'); await pg.keyboard.press('Enter');
+  await until("[...rooms.values()].filter((r) => r.running).length === 2"); await pg.screenshot({ path: path.join(shots, 'threads.png') }); ok('two threads work at once', true);
+  await until("![...rooms.values()].some((r) => r.running)", 40000);
+  const asks = fs.readFileSync(path.join(F, 'log'), 'utf8').trim().split('\n').map(JSON.parse); ok('each hears about the other', asks.some((a) => a.p.includes('Make the sound effects') && a.p.includes('"Build the snake game": working right now')));
+  ok('files stay with the thread that made them', await pg.evaluate((id) => !rooms.get(id).messages.some((m) => m.files?.includes('skins.txt')), second));
+  await pg.click('#thread'); await pg.fill('#threadName', 'Sounds'); await pg.keyboard.press('Enter'); await until("thread.textContent === 'Sounds' && threadName.hidden"); ok('renames', true); await wait(200); await pg.screenshot({ path: path.join(shots, 'threads-done.png') });
+  await pg.click('#filesTab'); await until("document.querySelector('#files').textContent.includes('skins.txt')", 20000); ok('files cover the whole project', true); await pg.click('#chatTab');
+  await pg.click('#projects .thread:has-text("Build the snake game")'); await until("current === '" + first + "'"); await pg.fill('#msg', '');
+
   // Zips and programs they make.
   const run = require('child_process').execFileSync, win = process.platform === 'win32', bits = path.join(F, 'bits'); fs.mkdirSync(path.join(bits, 'art'), { recursive: true });
   for (const f of ['index.html', 'art/snake.png', 'read me.txt']) fs.writeFileSync(path.join(bits, f), 'x'.repeat(900));

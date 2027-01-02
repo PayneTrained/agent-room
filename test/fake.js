@@ -10,7 +10,7 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
   fs.appendFileSync(path.join(process.env.FAKE, 'log'), JSON.stringify({ me, n, a: a.filter(x => x.length < 200), p }) + '\n');
   const o = x => console.log(JSON.stringify(x));
   await new Promise(r => setTimeout(r, p.includes('SLOW') ? 60000 : 700));
-  const room = (t, next) => '\n```room\n' + JSON.stringify({ tasks: t, next }) + '\n```';
+  const room = (t, next) => '\n```room\n' + JSON.stringify({ tasks: t, next, ...(p.includes('no name yet') && { thread: 'Build the snake game' }) }) + '\n```';
   if (a.includes('--input-format')) { const words = JSON.parse(p).message.content.at(-1).text; p = words; }
   const asked = p.split('New in the chat:')[1] || p;
   if (isClaude && /answering: Which menu/.test(asked)) {
@@ -39,7 +39,7 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
       fs.writeFileSync('skins.txt', 'green');
       sys('task_progress', 2, { description: 'Writing skins.txt' }); sys('task_notification', 1, { status: 'completed', summary: 'ok' });
       await wait(1500); sys('task_notification', 2, { status: 'completed', summary: 'ok' });
-      return o({ type: 'result', is_error: false, session_id: 'c-1', result: 'My helpers are finished.' + room([], 'done') });
+      return o({ type: 'result', is_error: false, session_id: 'c-1', result: 'My helpers are finished, and skins.txt is ready.' + room([], 'done') });
     }
     const it = (type, item) => o({ type: 'item.' + type, item });
     o({ type: 'thread.started', thread_id: 'g-1' });

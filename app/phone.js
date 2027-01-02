@@ -93,7 +93,8 @@ module.exports = function createPhone({ file, api, rooms, look, body, changed, a
   // ---------- the phone's own way in ----------
   const cookie = (req) => /(?:^|; )__Host-room=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   const who = (req) => { const c = cookie(req), h = c && Buffer.from(sha(c)); return h && kept.devices.find((d) => crypto.timingSafeEqual(Buffer.from(d.hash), h)); };
-  const trim = (r) => ({ id: r.id, name: r.name, tasks: r.tasks, helpers: r.helpers, running: r.running, more: r.messages.length > KEPT_MESSAGES,
+  const label = (r) => (rooms().filter((x) => x.folder === r.folder).length > 1 ? `${r.name}: ${r.title}` : r.name);
+  const trim = (r) => ({ id: r.id, name: label(r), project: r.name, title: r.title, at: r.at, tasks: r.tasks, helpers: r.helpers, running: r.running, more: r.messages.length > KEPT_MESSAGES,
     messages: r.messages.slice(-KEPT_MESSAGES).map((m) => (m.step?.output?.length > 2000 ? { ...m, step: { ...m.step, output: m.step.output.slice(-2000) } } : m)) });
   function listen() {
     const s = http.createServer((req, res) => answer(req, res).catch((e) => { if (!res.headersSent) { res.writeHead(500); res.end(); } else res.destroy(); void e; }));
@@ -171,7 +172,7 @@ module.exports = function createPhone({ file, api, rooms, look, body, changed, a
     if (!n) return;
     const old = later.get(r.id); if (old && old.n.rank > n.rank) return;
     clearTimeout(old?.timer);
-    later.set(r.id, { n, timer: setTimeout(() => { later.delete(r.id); alert({ title: n.title, body: `${r.name}: ${String(n.body).replace(/\s+/g, ' ')}`.slice(0, 180), room: r.id }); }, 400) });
+    later.set(r.id, { n, timer: setTimeout(() => { later.delete(r.id); alert({ title: n.title, body: `${label(r)}: ${String(n.body).replace(/\s+/g, ' ')}`.slice(0, 180), room: r.id }); }, 400) });
   }
   function alert(words) {
     for (const d of kept.devices) {

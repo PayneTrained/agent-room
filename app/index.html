@@ -36,7 +36,7 @@ header h1{font-size:calc(var(--fs) + 1px);font-weight:600;overflow:hidden;text-o
 #side button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:6px 12px;text-align:left;border-radius:min(10px,var(--r))}
 #side button:hover:enabled{background:color-mix(in srgb,var(--chosen) 55%,transparent)}#side button[aria-current=true],#side button[aria-pressed=true]{background:var(--chosen);font-weight:600}
 #side h2{font-size:calc(var(--fs) - 2px);font-weight:600;color:var(--soft);padding:16px 12px 6px}
-#scroll{flex:1;min-height:0;overflow-y:auto;margin-bottom:8px}#projects b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#projects .soft{flex:none;font-weight:400}
+#scroll{flex:1;min-height:0;overflow-y:auto;margin-bottom:8px}#projects b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#projects .soft{flex:none;font-weight:400;font-size:calc(var(--fs) - 2px)}#side .project.here{font-weight:600}#side .thread{min-height:34px;padding:4px 12px 4px 26px;font-size:calc(var(--fs) - 1px)}#side .thread.add{color:var(--soft)}header h1 button{min-height:36px;padding:0 6px;font-weight:600;border-radius:8px}header h1 button:hover{background:var(--chosen)}header h1 .soft{font-weight:500;font-size:inherit}#threadName{min-height:40px;width:min(420px,60vw);border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:0 12px;font-weight:600}
 #side aside{width:auto;border:0;padding:0;overflow:visible;background:none;gap:0}#side aside :is(.task,.helper,#tasks>p,#helpersNote){margin:0 12px 10px}#side #helpers{margin:0}#side .task{padding-bottom:10px}
 .tight #side{display:none}.tight #side.open{display:flex;position:fixed;inset:0 auto 0 0;z-index:4;box-shadow:0 0 40px #0004}#menu{display:none}.tight #menu{display:block}
 .full main{display:none}#pane{flex:0 0 clamp(340px,38%,960px);min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel)}.full #pane{flex:1}
@@ -169,7 +169,7 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
   </nav>
   <main>
     <header>
-      <div class="row"><button type="button" class="outline" id="menu" aria-expanded="false" aria-controls="side">Menu</button><h1 id="title"></h1></div>
+      <div class="row"><button type="button" class="outline" id="menu" aria-expanded="false" aria-controls="side">Menu</button><h1 id="title"><span class="soft" id="project"></span><span class="soft" aria-hidden="true"> / </span><button type="button" id="thread" title="Rename this thread"></button></h1><input id="threadName" aria-label="Thread name" maxlength="60" hidden></div>
       <div class="row"><button type="button" class="outline" id="chatTab" hidden>Back to chat</button><button type="button" class="solid" id="stop" hidden>Stop both</button></div>
     </header>
     <div id="log" role="log" aria-label="Chat" aria-live="polite"></div>
@@ -430,7 +430,7 @@ function showTab(t) {
 $('chatTab').onclick = () => showTab('chat');
 $('filesTab').onclick = () => { if (tab === 'files') return showTab('chat'); filesFor = null; showTab('files'); drawFiles(rooms.get(current)); };
 async function drawFiles(room) {
-  const now = room.id + '|' + room.messages.length;
+  const now = room.folder + '|' + [...rooms.values()].reduce((n, r) => n + (r.folder === room.folder ? r.messages.length : 0), 0);
   if (filesFor === now) return;
   filesFor = now;
   const list = (await call('files', { id: room.id }).catch(() => ({ files: [] }))).files;
@@ -448,19 +448,50 @@ function tucked(what, rows) {
   d.ontoggle = () => unfolded[d.open ? 'add' : 'delete'](key);
   return [d];
 }
+// ---------- projects and their threads ----------
+const waits = (r) => r.messages.some((m) => m.step?.state === 'asking') || r.messages.some((m) => m.choice && !m.choice.closed);
+const stateOf = (list) => (list.some(waits) ? 'Needs you' : list.some((r) => r.running) ? 'Working' : '');
+const allThreads = new Set(); // projects where you asked for the whole list
+function drawProjects(room) {
+  const groups = new Map(), out = [];
+  for (const r of rooms.values()) groups.set(r.folder, [...(groups.get(r.folder) || []), r]);
+  const line = (cls, name, state, fn) => { const b = el('button', cls); b.type = 'button'; b.append(el('b', '', name)); if (state) b.append(el('span', 'soft', state)); b.onclick = fn; return b; };
+  for (const [folder, list] of groups) {
+    const here = folder === room.folder; list.sort((a, b) => b.at - a.at);
+    const p = line(here ? 'project here' : 'project', list[0].name, here ? '' : stateOf(list), () => { showTab('chat'); if (!here) go(list[0].id); }); p.title = folder; out.push(p);
+    if (!here) continue;
+    out.push(Object.assign(line('thread add', 'New thread', '', startThread), { id: 'newThread' }));
+    const few = list.filter((r, i) => i < 6 || r.id === current || stateOf([r])), shown = allThreads.has(folder) ? list : few;
+    for (const r of shown) { const b = line('thread', r.title, stateOf([r]), () => { showTab('chat'); go(r.id); }); b.title = r.title; b.setAttribute('aria-current', r.id === current); out.push(b); }
+    if (list.length > few.length) out.push(line('thread add', shown === list ? 'Show fewer' : `Show all (${list.length})`, '', () => { allThreads[shown === list ? 'delete' : 'add'](folder); draw(); }));
+  }
+  $('projects').replaceChildren(...out);
+}
+async function startThread() {
+  try { const r = await call('newThread', { id: current }); rooms.set(r.id, r); showTab('chat'); go(r.id); $('msg').focus(); } catch (e) { showError(e); }
+}
+let naming = null;
+$('thread').onclick = () => { naming = current; $('threadName').value = rooms.get(current).title; $('title').hidden = true; $('threadName').hidden = false; $('threadName').select(); };
+function named(keep) {
+  if (!naming) return; const id = naming, title = $('threadName').value.trim(); naming = null;
+  $('title').hidden = false; $('threadName').hidden = true;
+  if (keep && title && title !== rooms.get(id)?.title) call('rename', { id, title }).catch(showError);
+}
+$('threadName').onblur = () => named(true);
+$('threadName').onkeydown = (e) => { if (e.key === 'Enter') named(true); if (e.key === 'Escape') named(false); };
 let shownCount = 0, shownRoom = null;
 function draw() {
   const room = rooms.get(current);
-  if (open && open.room !== current) closePane();
+  if (open && open.room !== current) { if (room && rooms.get(open.room)?.folder === room.folder) open.room = current; else closePane(); }
   $('start').hidden = !!room; $('app').hidden = !room;
   window.voice?.update(room);
   if (!room) return drawStart();
-  document.title = room.name + ' - Agent Room';
-  $('title').textContent = room.name;
-  $('title').title = room.folder;
+  document.title = `${room.title} - ${room.name} - Agent Room`;
+  $('project').textContent = room.name; $('title').title = room.folder;
+  if (!naming) $('thread').textContent = room.title;
   drawFiles(room);
   $('stop').hidden = !room.running;
-  $('projects').replaceChildren(...[...rooms.values()].map((r) => { const b = el('button'); b.type = 'button'; b.title = r.folder; b.append(el('b', '', r.name)); if (r.running) b.append(el('span', 'soft', 'Working')); b.setAttribute('aria-current', r.id === current); b.onclick = () => { showTab('chat'); go(r.id); }; return b; }));
+  drawProjects(room);
   const log = $('log');
   const atEnd = shownRoom !== room.id || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   if (shownRoom !== room.id) { log.replaceChildren(); shownCount = 0; shownRoom = room.id; }
@@ -525,7 +556,8 @@ function drawStart() {
   $('openForm').querySelector('button.solid').disabled = !usable;
   $('back').hidden = !rooms.size;
 }
-function go(id) { if (id !== current) { photos = []; attached = []; drawPhotos(); } current = id; call('settings', { lastRoom: id || '' }).catch(() => {}); draw(); }
+const drafts = new Map(); // what you were typing in each thread
+function go(id) { if (id !== current) { named(true); if (current) drafts.set(current, $('msg').value); $('msg').value = drafts.get(id) || ''; photos = []; attached = []; drawPhotos(); } current = id; call('settings', { lastRoom: id || '' }).catch(() => {}); draw(); }
 
 $('openForm').onsubmit = async (e) => {
   e.preventDefault(); $('openError').textContent = '';
@@ -590,7 +622,7 @@ $('msg').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isCompo
 $('pick').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; to = b.dataset.to; for (const x of $('pick').children) x.setAttribute('aria-pressed', x === b); };
 $('stop').onclick = () => call('stop', { id: current }).catch(showError);
 let previous = null;
-$('newRoom').onclick = () => { previous = current; current = null; draw(); $('folder').focus(); };
+$('newRoom').onclick = () => { previous = current; drafts.set(current, $('msg').value); current = null; draw(); $('folder').focus(); };
 $('browse').onclick = async () => { const f = await window.desktop?.pickFolder(); if (f) { $('folder').value = f; $('folder').focus(); } };
 $('showFolder').onclick = () => window.desktop?.showFolder(current);
 $('back').onclick = () => go(previous && rooms.has(previous) ? previous : [...rooms.keys()].pop());
@@ -693,7 +725,7 @@ function notify(was, now) {
 }
 es.onopen = () => { held = []; load().catch((e) => { $('openError').textContent = e.message; }).finally(() => { const news = held; held = null; for (const d of news) hear(d); }); };
 es.onmessage = (e) => { const d = JSON.parse(e.data); if (held) held.push(d); else hear(d); };
-function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'phone') return showPhone(d.phone); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } const was = rooms.get(d.room.id); notify(was, d.room); rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); if (open?.room === d.room.id && d.room.messages.slice(was?.messages.length).some((m) => m.files?.length)) openFile(open.room, open.file); }
+function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'phone') return showPhone(d.phone); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } const was = rooms.get(d.room.id); notify(was, d.room); rooms.set(d.room.id, d.room); draw(); if (open && rooms.get(open.room)?.folder === d.room.folder && d.room.messages.slice(was?.messages.length).some((m) => m.files?.length)) openFile(open.room, open.file); }
 </script>
 <script src="/voice/voice.js"></script>
 </body>
