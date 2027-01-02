@@ -19,8 +19,8 @@ const TURN_LIMIT_MS = 30 * 60 * 1000;
 const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT' };
 const other = (a) => (a === 'claude' ? 'chatgpt' : 'claude');
 
-module.exports = function createServer({ data: DATA, agentsDir, projectsDir, key, fetch, packages, updates, snap, onIdle = () => {} }) {
-const preview = files.createPreviews(snap);
+module.exports = function createServer({ data: DATA, agentsDir, projectsDir, key, fetch, packages, updates, snap, icon, onIdle = () => {} }) {
+const preview = files.createPreviews(snap, icon);
 fs.mkdirSync(DATA, { recursive: true });
 
 // ---------- saving ----------
@@ -193,7 +193,7 @@ How to work together:
 - Before calling your own task finished, set it to "review" so the other agent checks it. When you check a task, open the actual files. If it is good, set it to "done". If not, say exactly what is wrong.
 - Disagree when you have a reason. Do not just agree to be polite.
 - Say plainly what you did and did not test. Never claim work you did not do.
-- The app shows a picture of each file you make in the chat: web pages and images as they look, and the first lines of text and code. When the human wants a mockup or a design, make it a single .html file that works by itself, or an image, so they see it right there.
+- The app shows a picture of each file you make in the chat: web pages and images as they look, and the first lines of text and code. When the human wants a mockup or a design, make it a single .html file that works by itself, or an image, so they see it right there. A .zip shows what's inside, and a .exe or .msi gets a Run button, so when the human wants something to run or share, leave the finished one in the project folder and say its name.
 - ${helpRules(agent)}
 - ${settings.programs ? PROGRAMS_ON : PROGRAMS_OFF}
 - Stay inside the project folder. Never delete files you did not create unless the human asked for it.
@@ -714,7 +714,7 @@ return {
   settings,
   busy: () => runs.size > 0,
   announce: (v) => { for (const res of listeners) res.write(`data: ${JSON.stringify(v)}\n\n`); },
-  fileOf: (id, file) => { const r = rooms.get(String(id)), f = r && files.inside(r.folder, file); return f ? { path: f, open: files.canOpen(f) } : null; },
+  fileOf: (id, file) => { const r = rooms.get(String(id)), f = r && files.inside(r.folder, file); return f ? { path: f, open: files.canOpen(f), program: files.isProgram(f) } : null; },
   folderOf: (id) => rooms.get(String(id))?.folder,
   listen: (port) => new Promise((resolve, reject) => {
     server.once('error', reject);

@@ -3,10 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PICTURES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+const PICTURES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.avif': 'image/avif' };
+const PROGRAMS = ['.exe', '.msi']; // only ever started by your own click, after a question
 const PAGES = ['.html', '.htm'];
 // Safe to hand to the program Windows uses for them. Anything else is read in the app or shown in its folder, never run.
-const OPENABLE = [...Object.keys(PICTURES), ...PAGES, '.bmp', '.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt', '.mp3', '.wav', '.m4a', '.ogg', '.mp4', '.webm', '.mov'];
+const OPENABLE = [...Object.keys(PICTURES), ...PAGES, '.zip', '.pdf', '.docx', '.xlsx', '.pptx', '.csv', '.txt', '.mp3', '.wav', '.m4a', '.ogg', '.mp4', '.webm', '.mov'];
 const SKIP = /^(\..*|node_modules|__pycache__|venv|target)$/i;
 const MAX_LOOK = 8000, MAX_PICTURE = 12e6, MAX_TEXT = 200000, MAX_PHOTO = 5e6;
 const kindOf = (file) => path.extname(file).toLowerCase();
@@ -46,12 +47,34 @@ function readText(file, limit = MAX_TEXT) {
   } finally { fs.closeSync(fd); }
 }
 
-function createPreviews(snap) {
+// The names inside a zip, read from the list at its end. Nothing is unpacked.
+async function zipList(file, size) {
+  const h = await fs.promises.open(file, 'r');
+  try {
+    const grab = async (from, n) => { const b = Buffer.alloc(n); return b.subarray(0, (await h.read(b, 0, n, from)).bytesRead); };
+    const tail = await grab(Math.max(0, size - 65557), Math.min(size, 65557)), end = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+    if (end < 0 || end + 22 > tail.length) return null;
+    const count = tail.readUInt16LE(end + 10), from = tail.readUInt32LE(end + 16);
+    if (count === 0xffff || from === 0xffffffff) return null; // the kind for huge zips
+    const list = await grab(from, Math.min(tail.readUInt32LE(end + 12), 4e6)), names = [];
+    let files = 0;
+    for (let at = 0; at + 46 <= list.length && list.readUInt32LE(at) === 0x02014b50;) {
+      const n = list.readUInt16LE(at + 28), name = list.toString('utf8', at + 46, at + 46 + n);
+      if (!/[\\/]$/.test(name)) { files++; if (names.length < 500) names.push(name); }
+      at += 46 + n + list.readUInt16LE(at + 30) + list.readUInt16LE(at + 32);
+    }
+    return { names, count: files };
+  } finally { await h.close(); }
+}
+
+function createPreviews(snap, icon) {
   const kept = new Map(); // file and time -> preview, newest last
   async function make(file, size) {
     const ext = kindOf(file);
     if (PICTURES[ext] && size <= MAX_PICTURE) return { kind: 'picture', src: `data:${PICTURES[ext]};base64,${(await fs.promises.readFile(file)).toString('base64')}` };
     if (PAGES.includes(ext) && snap) { const src = await snap(file).catch(() => null); if (src) return { kind: 'picture', page: true, src }; }
+    if (ext === '.zip') { const z = await zipList(file, size).catch(() => null); return { kind: 'zip', size, names: z?.names || [], count: z?.count ?? null }; }
+    if (PROGRAMS.includes(ext)) return { kind: 'program', size, icon: await icon?.(file).catch(() => null) || null };
     const text = PICTURES[ext] ? null : readText(file, 3000);
     return text?.trim() ? { kind: 'text', text: text.split('\n').slice(0, 14).join('\n') } : { kind: 'none' };
   }
@@ -103,5 +126,6 @@ function savePhotos(folder, photos) {
     }
   });
 }
+const isProgram = (file) => PROGRAMS.includes(kindOf(file));
 const canOpen = (file) => OPENABLE.includes(kindOf(file));
-module.exports = { inside, changedSince, readText, createPreviews, canOpen, savePhotos, saveAttachment };
+module.exports = { inside, changedSince, readText, createPreviews, canOpen, isProgram, savePhotos, saveAttachment };

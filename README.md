@@ -36,7 +36,7 @@ A soft note plays when one of them writes, and two rising notes play when they n
 
 ## Files and choices
 
-The chat shows a picture of each file they make, and Files in the sidebar lists them all. Click one to open it beside the chat. Web pages run there, cut off from the app. Documents, sound and video open in their own programs. When they need you to choose, a card with the options shows up in the chat. Click one to answer.
+The chat shows a picture of each file they make, and Files in the sidebar lists them all. Click one to open it beside the chat. Web pages run there, cut off from the app. A zip shows what's inside it, and a program gets a Run button that asks before it starts. Documents, sound and video open in their own programs. When they need you to choose, a card with the options shows up in the chat. Click one to answer.
 
 ## Good to know
 

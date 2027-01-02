@@ -22,6 +22,7 @@ async function start() {
   updates = createUpdates({ app, busy: () => room.busy(), changed: (s) => room?.announce({ type: 'update', update: s }) });
   room = createServer({
     updates, snap,
+    icon: async (file) => { const i = await app.getFileIcon(file, { size: 'large' }); return i.isEmpty() ? null : i.toDataURL(); },
     data: path.join(user, 'projects'),
     agentsDir: path.join(local, 'agents'),
     projectsDir: path.join(app.getPath('documents'), 'Agent Room Projects'),
@@ -93,6 +94,16 @@ async function start() {
     if (f.open && !(await shell.openPath(f.path))) return 'opened';
     shell.showItemInFolder(f.path);
     return 'shown';
+  });
+  // Starts a program in the project, only after you say yes here. The agents can't reach this.
+  ipcMain.handle('run-file', async (e, id, file) => {
+    const f = mine(e) && room.fileOf(id, file);
+    if (!f || !f.program) return 'gone';
+    if (!process.env.ROOM_NO_ASK) {
+      const r = await dialog.showMessageBox(win, { type: 'warning', title: 'Agent Room', message: `Run ${path.basename(f.path)}?`, detail: "It's a program in your project folder. Once it's running, it can do anything you can do on this PC, so only run it if you trust it.", buttons: ['Run it', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true });
+      if (r.response !== 0) return 'no';
+    }
+    return await shell.openPath(f.path) ? 'failed' : 'started';
   });
   // Web pages the agents make open beside the chat, cut off from the app: no key, no preload, nothing kept.
   let pane = null;

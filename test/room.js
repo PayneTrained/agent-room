@@ -67,6 +67,21 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   }));
   ok('helpers finish', await pg.evaluate("helpersNote.textContent==='All finished' && !log.textContent.includes('Helper:')"));
 
+  // Zips and programs they make.
+  const run = require('child_process').execFileSync, win = process.platform === 'win32', bits = path.join(F, 'bits'); fs.mkdirSync(path.join(bits, 'art'), { recursive: true });
+  for (const f of ['index.html', 'art/snake.png', 'read me.txt']) fs.writeFileSync(path.join(bits, f), 'x'.repeat(900));
+  if (win) {
+    run('tar.exe', ['-a', '-c', '-f', path.join(F, 'game.zip'), '-C', bits, '.']);
+    run('powershell.exe', ['-NoProfile', '-Command', `Add-Type -OutputType ConsoleApplication -OutputAssembly '${path.join(F, 'Snake.exe')}' -TypeDefinition 'class P { static void Main() { System.IO.File.WriteAllText(@"${path.join(F, 'played')}", "yes"); } }'`]);
+  } else { run('python3', ['-c', 'import shutil,sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2])', path.join(F, 'game'), bits]); fs.writeFileSync(path.join(F, 'Snake.exe'), Buffer.alloc(3e5)); }
+  await pg.click('[data-to=claude]'); await say('PACK it'); await until("document.querySelector('.turn .file pre')?.closest('#log') && [...document.querySelectorAll('.turn .file')].filter((x) => /Zip with 3 files|Program, \\d/.test(x.textContent)).length===2", 20000); await until("!rooms.get(current).running");
+  ok('a zip shows what is inside', await pg.evaluate("[...document.querySelectorAll('.turn .file pre')].some((x) => x.textContent.includes('read me.txt') && x.textContent.includes('art/snake.png'))"));
+  await pg.click('.turn .file:has-text("game.zip")'); await until("!pane.hidden && paneBody.querySelector('button')?.textContent==='Open zip'"); await pg.screenshot({ path: path.join(shots, 'zip.png') });
+  await pg.click('.turn .file:has-text("Snake.exe")'); await until("paneBody.querySelector('button')?.textContent==='Run'"); ok('a program does not start by itself', !fs.existsSync(path.join(F, 'played'))); await pg.screenshot({ path: path.join(shots, 'program.png') });
+  if (win) { await pg.click('#paneBody button'); await file('played'); ok('Run starts the program on Windows', true); }
+  ok('only programs can be run', await pg.evaluate("desktop.runFile(current, 'mine.txt').then((r) => r === 'gone')"));
+  await pg.click('#paneClose'); await pg.click('[data-to=both]');
+
   // Running programs: off at first, then every step asks.
   await pg.click('[data-to=claude]'); await say('PROGRAM one');
   await until("rooms.get(current).messages.some((m) => m.text.includes('no way to run programs')) && !rooms.get(current).running"); ok('programs are off at first', true);

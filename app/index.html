@@ -42,6 +42,7 @@ header h1{font-size:calc(var(--fs) + 1px);font-weight:600;overflow:hidden;text-o
 .full main{display:none}#pane{flex:0 0 clamp(340px,38%,960px);min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel)}.full #pane{flex:1}
 #pane .top{padding:8px 10px 8px 18px;border-bottom:1px solid var(--line)}#pane h2{flex:1;min-width:0;font-size:var(--fs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pane .top .more{margin:0 0 4px}
 #paneBody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}#paneBody pre{flex:1 0 auto;margin:0;border-radius:0;padding:16px 18px;background:none;white-space:pre-wrap;overflow-wrap:anywhere}#paneBody img{margin:auto;max-width:100%;display:block}
+.file .shot:has(.packed){aspect-ratio:auto;min-height:124px;flex:1}.packed{display:grid;justify-items:center;gap:8px;color:var(--soft)}.file .packed img,.packed img{width:48px;height:48px;object-fit:contain}.inside{display:grid;gap:14px;padding:24px 18px;justify-items:start}.inside .packed{display:flex;align-items:center;gap:12px}#paneBody .packed img{margin:0}#paneBody .inside pre{justify-self:stretch;padding:12px;background:var(--side);border-radius:8px}
 .hear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .soft{color:var(--soft);font-size:calc(var(--fs) - 1px)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -320,8 +321,32 @@ function paint(shot, p) {
 }
 function show(shot, p) {
   if (p.kind === 'picture') { const i = el('img', p.page ? 'page' : ''); i.alt = ''; i.src = p.src; shot.replaceChildren(i); }
+  else if (p.kind === 'zip' && p.names.length) shot.replaceChildren(el('pre', '', `${inZip(p)}\n\n${p.names.slice(0, 12).join('\n')}`));
+  else if (p.kind === 'zip' || p.kind === 'program') shot.replaceChildren(packed(p));
   else if (p.kind === 'text') shot.replaceChildren(el('pre', '', p.text));
   else shot.replaceChildren(el('span', '', p.kind === 'gone' ? 'No longer in the project' : 'No preview for this kind of file'));
+}
+const sized = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(n < 1e8 ? 1 : 0)} MB`);
+const inZip = (p) => `Zip${p.count === null ? '' : ` with ${p.count} ${p.count === 1 ? 'file' : 'files'}`}, ${sized(p.size)}`;
+function packed(p) {
+  const d = el('div', 'packed');
+  if (p.icon) { const i = el('img'); i.alt = ''; i.src = p.icon; d.append(i); }
+  d.append(el('div', '', p.kind === 'zip' ? inZip(p) : `Program, ${sized(p.size)}`)); return d;
+}
+// What the side panel shows for a zip or a program.
+function unpacked(p, room, file) {
+  const d = el('div', 'inside'), b = el('button', 'solid', p.kind === 'zip' ? 'Open zip' : 'Run'), said = el('p', 'soft', p.kind === 'zip' ? '' : 'You\'ll be asked once more before it starts.');
+  b.type = 'button'; said.setAttribute('role', 'status');
+  b.onclick = async () => {
+    try {
+      if (p.kind === 'zip') return await outside(room, file);
+      const r = await window.desktop?.runFile(room, file);
+      if (r !== 'no') said.textContent = { started: 'Started. It opens in its own window.', failed: "Windows couldn't start it.", gone: "That file isn't there any more." }[r];
+    } catch (e) { showError(e); }
+  };
+  d.append(packed(p), b, said);
+  if (p.names?.length) { d.append(el('b', '', "What's inside"), el('pre', '', p.names.join('\n'))); if (p.count > p.names.length) d.append(el('p', 'soft', `and ${p.count - p.names.length} more`)); }
+  return d;
 }
 function fileCard(f) {
   const room = current, b = el('button', 'file'), name = el('div', 'name', f.file);
@@ -336,15 +361,15 @@ function picture(f) {
   else { shot.append('Getting a picture'); shot.fill = () => call('preview', { id: room, file: f.file }).then((p) => { shots.set(id, p); if (shots.size > 80) shots.delete(shots.keys().next().value); paint(shot, p); }, () => paint(shot, { kind: 'none' })); SEEN.observe(shot); }
   return shot;
 }
-// Pictures and pages come first. The rest are listed by name so a big change doesn't fill the chat.
-const looks = (f) => (/\.(html?|png|jpe?g|gif|webp|svg)$/i.test(f) ? 0 : 1);
+// Programs and zips come first, then pictures and pages. The rest are listed by name so a big change doesn't fill the chat.
+const looks = (f) => (PACKED.test(f) ? 0 : PAGE.test(f) || PICTURE.test(f) ? 1 : 2);
 function madeIn(m) {
   const all = [...m.files].sort((a, b) => looks(a) - looks(b)), box = el('div', 'made'), out = [box];
   box.append(...all.slice(0, 4).map((file) => fileCard({ file, at: m.at })));
   if (all.length > 4) { const more = el('div', 'more soft'); more.append('Also changed', ...all.slice(4, 24).map((f) => { const b = el('button', '', f); b.type = 'button'; b.onclick = () => openFile(current, f); return b; })); if (all.length > 24) more.append(`and ${all.length - 24} more`); out.push(more); }
   return out;
 }
-const PAGE = /\.html?$/i, PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i, OUTSIDE = /\.(bmp|pdf|docx|xlsx|pptx|csv|mp3|wav|m4a|ogg|mp4|webm|mov)$/i; // the rest is read here
+const PAGE = /\.html?$/i, PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i, PACKED = /\.(zip|exe|msi)$/i, OUTSIDE = /\.(pdf|docx|xlsx|pptx|csv|mp3|wav|m4a|ogg|mp4|webm|mov)$/i; // the rest is read here
 // ---------- the file open beside the chat ----------
 let open = null; // { room, file, page }
 async function outside(room, file) { if (await window.desktop?.openFile(room, file) === 'gone') throw new Error("That file isn't there any more."); }
@@ -353,7 +378,8 @@ async function openFile(room, file) {
   try {
     if (OUTSIDE.test(file)) return await outside(room, file);
     const page = PAGE.test(file) && !!window.desktop; let body = null;
-    if (!page && PICTURE.test(file)) { const p = await call('preview', { id: room, file }); if (p.kind === 'gone') throw new Error("That file isn't there any more."); if (p.kind !== 'picture') return await outside(room, file); body = el('img'); body.alt = file; body.src = p.src; }
+    if (PACKED.test(file)) { const p = await call('preview', { id: room, file }); if (p.kind === 'gone') throw new Error("That file isn't there any more."); body = unpacked(p, room, file); }
+    else if (!page && PICTURE.test(file)) { const p = await call('preview', { id: room, file }); if (p.kind === 'gone') throw new Error("That file isn't there any more."); if (p.kind !== 'picture') return await outside(room, file); body = el('img'); body.alt = file; body.src = p.src; }
     else if (!page) { const { text } = await call('read', { id: room, file }); if (text === null) return await outside(room, file); body = el('pre', '', text || '(empty)'); }
     if (openFile.last !== mine || room !== current) return;
     if (page) { if (await desktop.openPane(room, file) === 'gone') { closePane(); throw new Error("That file isn't there any more."); } if (openFile.last !== mine || room !== current) return; }

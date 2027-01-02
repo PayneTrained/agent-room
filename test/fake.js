@@ -50,6 +50,11 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
     it('completed', { type: 'agent_message', text: 'The scores work.' + room([], 'done') });
     return;
   }
+  if (isClaude && /PACK/.test(asked)) {
+    for (const f of ['game.zip', 'Snake.exe']) fs.copyFileSync(path.join(process.env.FAKE, f), f);
+    o({ type: 'system', subtype: 'init', session_id: 'c-1' });
+    return o({ type: 'result', is_error: false, session_id: 'c-1', result: 'Packed up.\n```room\n{"tasks":[],"next":"human"}\n```' });
+  }
   if (isClaude && /MOCKUP/.test(asked)) {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });
     const page = (bg, body) => `<!doctype html><style>body{margin:0;font:28px sans-serif;background:${bg};color:#fff;height:100vh;display:grid;place-content:center;gap:20px;text-align:center}a{display:block;background:#fff3;padding:20px 60px;border-radius:16px}</style>${body}<script>document.body.append('drawn by script');alert('hi')</script>`;
