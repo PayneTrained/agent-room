@@ -11,6 +11,7 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
   const o = x => console.log(JSON.stringify(x));
   await new Promise(r => setTimeout(r, p.includes('SLOW') ? 60000 : 700));
   const room = (t, next) => '\n```room\n' + JSON.stringify({ tasks: t, next }) + '\n```';
+  if (a.includes('--input-format')) { const words = JSON.parse(p).message.content.at(-1).text; p = words; }
   const asked = p.split('New in the chat:')[1] || p;
   if (isClaude && /answering: Which menu/.test(asked)) {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });

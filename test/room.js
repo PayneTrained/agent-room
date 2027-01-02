@@ -73,6 +73,36 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   ok('their way in closes after the turn', (await fetch(fs.readFileSync(path.join(F, 'url'), 'utf8'), { method: 'POST', body: '{}' })).status === 403);
   await pg.click('[data-to=both]');
 
+  // Photos: copied for real, pasted with the keyboard, and dropped.
+  await pg.click('[data-to=claude]');
+  await pg.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 3000; c.height = 1500; const x = c.getContext('2d'); x.fillStyle = '#0a7'; x.fillRect(0, 0, 3000, 1500); x.fillStyle = '#fff'; x.font = '200px sans-serif'; x.fillText('SCREENSHOT', 200, 800);
+    const blob = window.shot = await new Promise((r) => c.toBlob(r)); const t = new DataTransfer(); t.items.add(new File([blob], 'a.png', { type: 'image/png' }));
+    document.getElementById('msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true, cancelable: true }));
+  });
+  await until("document.querySelectorAll('#photos img').length===1"); ok('pasting adds the photo', true);
+  await pg.evaluate(() => { const t = new DataTransfer(); t.items.add(new File([shot], 'b.png', { type: 'image/png' })); document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })); });
+  await until("document.querySelectorAll('#photos img').length===2"); await pg.click('#photos button'); ok('dropping adds one, clicking removes one', await pg.evaluate("document.querySelectorAll('#photos img').length===1"));
+  await pg.evaluate(() => { const t = new DataTransfer(); t.setData('text/plain', 'words'); t.items.add(new File([shot], 'c.png', { type: 'image/png' })); document.getElementById('msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: t, bubbles: true, cancelable: true })); });
+  await wait(300); ok('copied words stay words', await pg.evaluate("document.querySelectorAll('#photos img').length===1"));
+  if (process.platform === 'win32') { // the same thing with the real Windows clipboard and keys
+    require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = New-Object Drawing.Bitmap 400, 200; [Drawing.Graphics]::FromImage($b).Clear([Drawing.Color]::Red); [Windows.Forms.Clipboard]::SetDataObject($b, $true)']);
+    await pg.click('#msg'); await pg.keyboard.press('Control+V'); await wait(1500);
+    ok('Ctrl+V pastes a real Windows screenshot', await pg.evaluate("document.querySelectorAll('#photos img').length===2")); if (await pg.evaluate("document.querySelectorAll('#photos img').length===2")) await pg.click('#photos button:nth-child(2)');
+  }
+  await pg.setInputFiles('#photoFile', [{ name: 'notes: plan?.txt', mimeType: 'text/plain', buffer: Buffer.from('eat apples') }, { name: 'run.bat', mimeType: '', buffer: Buffer.from('echo hi') }]);
+  await until("document.querySelectorAll('#photos .chip').length===2"); await pg.click('#photos .chip:has-text("run.bat")'); await until("document.querySelectorAll('#photos .chip').length===1");
+  await pg.fill('#msg', 'What is on this?'); await pg.screenshot({ path: path.join(shots, 'photo-add.png') }); await pg.keyboard.press('Enter');
+  await until("document.querySelector('.sent img') && photos.length===0 && !rooms.get(current).running", 20000); await pg.evaluate("document.querySelector('.sent').scrollIntoView({block:'center'})"); await pg.screenshot({ path: path.join(shots, 'photo.png') });
+  const sentTo = fs.readFileSync(path.join(F, 'log'), 'utf8').trim().split('\n').map(JSON.parse).at(-1), input = JSON.parse(sentTo.p).message.content;
+  ok('the picture itself goes to Claude', input[0].type === 'image' && input[0].source.media_type === 'image/png' && Buffer.from(input[0].source.data, 'base64').readUInt32BE(16) === 2000 && input[1].text.includes('What is on this?'));
+  ok('attached files land in the project', input[1].text.includes('file from the human: attachments/notes_ plan_.txt') && fs.readFileSync(path.join(folder, 'attachments', 'notes_ plan_.txt'), 'utf8') === 'eat apples' && !fs.existsSync(path.join(folder, 'attachments', 'run.bat')));
+  ok('attachments stay inside the project', await pg.evaluate("call('send',{id:current,text:'',attached:['attachments/../mine.txt','../x']}).then(()=>false,()=>true)"));
+  await pg.click('[data-to=chatgpt]'); await say('hi'); await until("rooms.get(current).running"); await until("!rooms.get(current).running", 20000);
+  const g = fs.readFileSync(path.join(F, 'log'), 'utf8').trim().split('\n').map(JSON.parse).at(-1); ok('ChatGPT gets it too, when it next looks', g.me === 'chatgpt' && g.a.some((x) => /^--image=.*photos.*\.png$/.test(x) && fs.existsSync(x.slice(8))));
+  ok('your photos are not listed as theirs', await pg.evaluate("call('files',{id:current}).then((r)=>!r.files.some((f)=>/^(photos|attachments)/.test(f.file)))"));
+  await pg.click('[data-to=both]');
+
   // Live call. The newest kind is refused, so this also checks the step down to the older kind.
   await pg.click('#voiceChat'); const offer = await file('offer');
   const answer = await pg.evaluate(async (offer) => {

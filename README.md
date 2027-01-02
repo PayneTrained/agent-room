@@ -26,6 +26,10 @@ Claude and ChatGPT can each start up to three helpers for separate parts of a bi
 
 Turn on "Run programs on this computer" in Settings to let Claude and ChatGPT ask to install tools, run things and open what they make. A card shows the exact command, and nothing runs until you click Allow. An allowed command can change files outside the project, so read it first. They can't see or control your screen.
 
+## Photos and attachments
+
+Paste a screenshot, drop files on the window, or click Attach. Both agents see the pictures themselves. Files are saved in the project, in `photos` and `attachments`.
+
 ## Files and choices
 
 The chat shows a picture of each file they make, and the Files tab lists them all. Click one to open it. When they need you to choose, a card with the options shows up in the chat. Click one to answer.

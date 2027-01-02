@@ -210,16 +210,26 @@ function speaker(m) {
   if (m.request) return "REQUEST FROM THE CALL, passed on by ChatGPT's voice, who can hear the human";
   return (m.from === 'you' ? 'HUMAN' : NAMES[m.from]) + (m.live ? ', out loud on the call' : '');
 }
-function buildPrompt(room, agent, solo) {
+// What an agent hasn't seen yet, or the recent chat if it's starting fresh.
+function newTo(room, agent) {
   const memo = room.agents[agent];
   const fresh = room.messages.slice(memo.seen).filter((m) => forAgents(m, agent));
   const shown = memo.session ? fresh : room.messages.filter((m) => m.from !== 'app' || m.request || m.step).slice(-40);
+  return shown;
+}
+// The pictures themselves go to the agent along with the words. Older ones it can open from the project.
+const MAX_PHOTOS = 6;
+const photosFor = (room, agent) => newTo(room, agent).flatMap((m) => m.photos || []).slice(-MAX_PHOTOS).map((f) => files.inside(room.folder, f)).filter(Boolean);
+function buildPrompt(room, agent, solo) {
+  const memo = room.agents[agent], shown = newTo(room, agent);
   const lines = shown.map((m) => {
     const who = speaker(m);
+    const sent = m.attached?.length ? `\n(${m.attached.length > 1 ? 'files' : 'file'} from the human: ${m.attached.join(', ')}. Open ${m.attached.length > 1 ? 'them' : 'it'} before you answer. If you can't read that kind of file, say so plainly.)` : '';
+    const photos = m.photos?.length ? `\n(${m.photos.length > 1 ? 'photos' : 'photo'} from the human, attached here so you can see what's in ${m.photos.length > 1 ? 'them' : 'it'}. Also saved as ${m.photos.join(', ')})` : '';
     const files = m.files?.length ? `\n(files touched: ${m.files.join(', ')})` : '';
     const card = m.choice ? `\n(choice card: ${m.choice.question} Options: ${m.choice.options.map((o) => o.label).join(' / ')})` : '';
     const answers = m.answers ? ` (answering: ${m.answers})` : '';
-    return `[${who}]\n${m.step ? stepNote(m.step) : m.text}${answers}${files}${card}`;
+    return `[${who}]\n${m.step ? stepNote(m.step) : m.text}${answers}${photos}${sent}${files}${card}`;
   });
   const tasks = room.tasks.length ? JSON.stringify(room.tasks) : 'none yet';
   const turn = solo
@@ -244,7 +254,7 @@ Remember the room block at the end. If the human should pick between options, pu
 function runAgent(room, agent, prompt, run) {
   const cmd = launcher(agent);
   if (!cmd) return Promise.resolve({ error: `${NAMES[agent]} isn't installed yet.` });
-  const memo = room.agents[agent];
+  const memo = room.agents[agent], photos = photosFor(room, agent);
   const pass = settings.programs && myPort ? programs.open({ room: room.id, folder: room.folder, agent, run }) : null;
   const address = pass && `http://127.0.0.1:${myPort}/computer/${pass.token}`;
   let args;
@@ -254,6 +264,7 @@ function runAgent(room, agent, prompt, run) {
       '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
       '--setting-sources', 'user', '--strict-mcp-config',
       '--append-system-prompt', rulesFor(agent)];
+    if (photos.length) args.push('--input-format', 'stream-json');
     if (pass) args.push('--mcp-config', JSON.stringify({ mcpServers: { computer: { type: 'http', url: address } } }), '--allowedTools', 'mcp__computer__run');
     // The first answer in voice chat should come quickly, and start before it's all written.
     if (run.quick) args.push('--effort', 'low', '--include-partial-messages');
@@ -265,6 +276,7 @@ function runAgent(room, agent, prompt, run) {
     if (pass) args.push('-c', `mcp_servers.computer.url="${address}"`, '-c', 'mcp_servers.computer.tool_timeout_sec=86400', '-c', 'mcp_servers.computer.default_tools_approval_mode="approve"'); // the card is the approval
     if (run.quick) args.push('-c', 'model_reasoning_effort="low"');
     if (memo.session) args.push('resume', memo.session);
+    for (const f of photos) args.push('--image=' + f);
     args.push('-');
   }
   return new Promise((resolve) => {
@@ -406,7 +418,9 @@ function runAgent(room, agent, prompt, run) {
     child.on('error', (e) => { out.error = e.message; finish(1); });
     child.on('close', finish);
     child.stdin.on('error', () => {});
-    child.stdin.end(prompt);
+    if (agent !== 'claude' || !photos.length) return child.stdin.end(prompt);
+    const pictures = photos.map((f) => ({ type: 'image', source: { type: 'base64', media_type: f.endsWith('.png') ? 'image/png' : 'image/jpeg', data: fs.readFileSync(f).toString('base64') } }));
+    child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [...pictures, { type: 'text', text: prompt }] } }) + '\n');
   });
 }
 
@@ -487,7 +501,8 @@ async function work(room, to) {
       if (res.error) { const p = problem(agent, res.error); addMessage(room, 'app', p.text, p.extra); break; }
       if (res.session) memo.session = res.session;
       // Includes files that a command made. Only what's really there is listed.
-      const made = [...new Set([...res.files, ...await files.changedSince(room.folder, began)])].filter((f) => files.inside(room.folder, f));
+      const found = (await files.changedSince(room.folder, began)).filter((f) => !/^(photos|attachments)\//.test(f)); // those are from you
+      const made = [...new Set([...res.files, ...found])].filter((f) => files.inside(room.folder, f));
       memo.seen = upTo;
       const { text, block } = splitReply(res.text);
       mergeTasks(room, block.tasks);
@@ -527,10 +542,10 @@ const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-em
 const VOICE_FILES = /^(?:voice|worker|worklet|speaker)\.js$|^lib\/[\w.-]+\.(?:m?js|wasm)$|^models\/(?:whisper-base\.en|kokoro)\/(?:onnx\/|voices\/)?\w+\.(?:json|onnx|bin)$/;
 const VOICE_TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
 class Oops extends Error {}
-async function body(req) {
+async function body(req, most = 1e6) {
   let s = '';
   req.setEncoding('utf8');
-  for await (const c of req) { s += c; if (s.length > 1e6) throw new Oops('That message is too long.'); }
+  for await (const c of req) { s += c; if (s.length > most) throw new Oops('That message is too long.'); }
   try { return JSON.parse(s || '{}'); } catch { throw new Oops('Could not read that.'); }
 }
 function getRoom(id) {
@@ -577,12 +592,17 @@ const api = {
   async code({ agent, code }) { if (!String(code || '').trim()) throw new Oops('Paste the code first.'); agents.code(known(agent), code); return {}; },
   async cancel({ agent }) { agents.cancel(known(agent)); return {}; },
   async open({ folder }) { return publicRoom(createRoom(folder)); },
-  async send({ id, text, to, voice }) {
+  async send({ id, text, to, voice, photos, attached }) {
     const room = getRoom(id);
     const msg = String(text || '').trim();
-    if (!msg) throw new Oops('Type a message first.');
+    const pictures = Array.isArray(photos) ? photos : [];
+    const sent = (Array.isArray(attached) ? attached : []).slice(0, 20).map(String).filter((f) => /^attachments\/[^/\\]+$/.test(f) && files.inside(room.folder, f));
+    if (!msg && !pictures.length && !sent.length) throw new Oops('Type a message first.');
+    if (pictures.length > MAX_PHOTOS) throw new Oops(`Send up to ${MAX_PHOTOS} photos at a time.`);
+    let saved = [];
+    if (pictures.length) try { saved = files.savePhotos(room.folder, pictures); } catch (e) { throw new Oops(e.message); }
     if (!['both', 'claude', 'chatgpt'].includes(to)) to = 'both';
-    addMessage(room, 'you', msg, { to, ...(voice === true && { voice: true }) });
+    addMessage(room, 'you', msg, { to, ...(voice === true && { voice: true }), ...(saved.length && { photos: saved }), ...(sent.length && { attached: sent }) });
     if (!runs.has(room.id)) work(room, to);
     return {};
   },
@@ -672,9 +692,13 @@ const server = http.createServer(async (req, res) => {
     req.on('close', () => listeners.delete(res));
     return;
   }
+  if (req.method === 'POST' && url.pathname === '/attach' && req.headers['x-agent-room'] === '1') {
+    try { return json(200, { file: await files.saveAttachment(getRoom(url.searchParams.get('room')).folder, url.searchParams.get('name') || 'file', req) }); }
+    catch (e) { return json(400, { error: e.message }); }
+  }
   const name = url.pathname.replace(/^\/api\//, '');
   if (req.method === 'POST' && Object.hasOwn(api, name) && req.headers['x-agent-room'] === '1') {
-    try { return json(200, await api[name](await body(req))); }
+    try { return json(200, await api[name](await body(req, name === 'send' ? 45e6 : 1e6))); }
     catch (e) { return json(e instanceof Oops ? 400 : 500, { error: e.message }); }
   }
   json(404, { error: 'Not found.' });
