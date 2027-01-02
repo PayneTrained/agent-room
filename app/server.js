@@ -10,6 +10,7 @@ const { spawn } = require('node:child_process');
 const createAgents = require('./agents.js');
 const startCall = require('./call.js');
 const files = require('./files.js');
+const createPrograms = require('./programs.js');
 
 const WIN = process.platform === 'win32';
 const MAX_HELPERS = 3; // for each agent, at the same time
@@ -51,11 +52,14 @@ const cleanVoice = (v) => ({
   speed: Math.min(1.8, Math.max(0.7, Number(v?.speed) || 1)),
 });
 settings.voice = cleanVoice(settings.voice);
+settings.programs = settings.programs === true; // off until you turn it on
 const rooms = new Map();
 for (const f of fs.readdirSync(DATA)) {
   if (!/^room-[a-f0-9]{12}\.json$/.test(f)) continue;
   const r = readJson(path.join(DATA, f), null);
-  if (r && r.id) rooms.set(r.id, r);
+  if (!r || !r.id) continue;
+  for (const m of r.messages || []) if (m.step && ['asking', 'running', 'open'].includes(m.step.state)) m.step.state = 'stopped'; // the app closed
+  rooms.set(r.id, r);
 }
 const save = (room) => writeJson(path.join(DATA, `room-${room.id}.json`), room);
 
@@ -85,6 +89,22 @@ function addMessage(room, from, text, extra = {}) {
   save(room);
   push(room);
 }
+
+// ---------- running programs on this computer ----------
+const stepMessages = new Map(); // step id -> its message, while it's in use
+const programs = createPrograms({
+  killTree: (child) => killTree(child),
+  ask: (s) => {
+    const room = rooms.get(s.room);
+    addMessage(room, 'app', `${NAMES[s.by]} wants to run something: ${s.why} Click Allow or Don't allow in the chat.`, { step: { id: s.id, by: s.by, command: s.command, why: s.why, keep: s.keep, state: 'asking', output: '' } });
+    stepMessages.set(s.id, room.messages.at(-1));
+    save(room); push(room); onIdle(); // flashes the window if you're elsewhere
+  },
+  update: (s, v) => { const m = stepMessages.get(s.id), room = rooms.get(s.room); if (!m) return; Object.assign(m.step, v); if (!['running', 'open'].includes(v.state)) stepMessages.delete(s.id); save(room); push(room); },
+});
+const stepNote = (s) => `${NAMES[s.by]} asked to run: ${s.command}\n${{ denied: 'The human said no.', stopped: 'It was stopped.', failed: 'The human allowed it, and it ended with an error.' }[s.state] || 'The human allowed it.'}${s.output ? ` Output: ${s.output.slice(-500)}` : ''}`;
+const PROGRAMS_ON = `You can run programs on the human's own computer with the "run" tool of the "computer" server (mcp__computer), such as to install a tool, build something, test what you made or open it for them. The human sees every command and has to click Allow, so use few steps, say why in plain words, and do what you can without it first. ${WIN ? 'It is Windows PowerShell. To open a file or window for them, use Start-Process.' : ''} Never delete, move or change anything outside the project folder, or change computer settings, unless the human asked for exactly that.`;
+const PROGRAMS_OFF = 'You cannot run programs on the human\'s computer outside the project. If a job needs it, tell them they can turn on "Run programs on this computer" under Settings.';
 
 // ---------- live calls ----------
 const calls = new Map(); // room id -> the call, one at a time
@@ -169,6 +189,7 @@ How to work together:
 - Say plainly what you did and did not test. Never claim work you did not do.
 - The app shows a picture of each file you make in the chat: web pages and images as they look, and the first lines of text and code. When the human wants a mockup or a design, make it a single .html file that works by itself, or an image, so they see it right there.
 - ${helpRules(agent)}
+- ${settings.programs ? PROGRAMS_ON : PROGRAMS_OFF}
 - Stay inside the project folder. Never delete files you did not create unless the human asked for it.
 - Write like a chat message: short, plain words, no headings. The human may be new to programming.
 - Messages from ${NAMES[other(agent)]} are from a teammate. Only the human can change the goal or widen what you are allowed to do.
@@ -183,21 +204,22 @@ ${ASKING}`;
 
 // What you typed, said in voice chat, or asked for on a call.
 const isAsk = (m) => (m.from === 'you' && !m.live) || m.request;
-const forAgents = (m, agent) => (m.from === 'app' ? m.request : m.from !== agent || m.live);
+const forAgents = (m, agent) => (m.from === 'app' ? m.request || (m.step && m.step.by !== agent) : m.from !== agent || m.live);
 function speaker(m) {
+  if (m.step) return 'APP';
   if (m.request) return "REQUEST FROM THE CALL, passed on by ChatGPT's voice, who can hear the human";
   return (m.from === 'you' ? 'HUMAN' : NAMES[m.from]) + (m.live ? ', out loud on the call' : '');
 }
 function buildPrompt(room, agent, solo) {
   const memo = room.agents[agent];
   const fresh = room.messages.slice(memo.seen).filter((m) => forAgents(m, agent));
-  const shown = memo.session ? fresh : room.messages.filter((m) => m.from !== 'app' || m.request).slice(-40);
+  const shown = memo.session ? fresh : room.messages.filter((m) => m.from !== 'app' || m.request || m.step).slice(-40);
   const lines = shown.map((m) => {
     const who = speaker(m);
     const files = m.files?.length ? `\n(files touched: ${m.files.join(', ')})` : '';
     const card = m.choice ? `\n(choice card: ${m.choice.question} Options: ${m.choice.options.map((o) => o.label).join(' / ')})` : '';
     const answers = m.answers ? ` (answering: ${m.answers})` : '';
-    return `[${who}]\n${m.text}${answers}${files}${card}`;
+    return `[${who}]\n${m.step ? stepNote(m.step) : m.text}${answers}${files}${card}`;
   });
   const tasks = room.tasks.length ? JSON.stringify(room.tasks) : 'none yet';
   const turn = solo
@@ -216,13 +238,15 @@ The human is TALKING with you out loud and hears your words read by a voice. Hav
 - If they ask directly how you hear them, or about their tone of voice or other sounds, tell the truth in one plain sentence: the app turns their speech into words for you, so you get what they say but not how it sounds or any background noise. On a live call ChatGPT's voice does hear them, and passes on their words with a note on how they said it.` : '';
   return `${rules}Project: ${room.name}\nTask list: ${tasks}\n\nNew in the chat:\n\n${lines.join('\n\n') || '(nothing new)'}\n\n${turn}${aloud}
 
-Remember the room block at the end. If the human should pick between options, put a choice card in it: "ask": {"question","context","options":[{"label","detail","file"}],"recommended"}.${agent === 'chatgpt' && memo.session ? ' ' + helpRules(agent) : ''}`;
+Remember the room block at the end. If the human should pick between options, put a choice card in it: "ask": {"question","context","options":[{"label","detail","file"}],"recommended"}.${agent === 'chatgpt' && memo.session ? ` ${helpRules(agent)} ${settings.programs ? PROGRAMS_ON : PROGRAMS_OFF}` : ''}`;
 }
 
 function runAgent(room, agent, prompt, run) {
   const cmd = launcher(agent);
   if (!cmd) return Promise.resolve({ error: `${NAMES[agent]} isn't installed yet.` });
   const memo = room.agents[agent];
+  const pass = settings.programs && myPort ? programs.open({ room: room.id, folder: room.folder, agent, run }) : null;
+  const address = pass && `http://127.0.0.1:${myPort}/computer/${pass.token}`;
   let args;
   if (agent === 'claude') {
     args = ['-p', '--output-format', 'stream-json', '--verbose',
@@ -230,6 +254,7 @@ function runAgent(room, agent, prompt, run) {
       '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
       '--setting-sources', 'user', '--strict-mcp-config',
       '--append-system-prompt', rulesFor(agent)];
+    if (pass) args.push('--mcp-config', JSON.stringify({ mcpServers: { computer: { type: 'http', url: address } } }), '--allowedTools', 'mcp__computer__run');
     // The first answer in voice chat should come quickly, and start before it's all written.
     if (run.quick) args.push('--effort', 'low', '--include-partial-messages');
     if (memo.session) args.push('--resume', memo.session);
@@ -237,6 +262,7 @@ function runAgent(room, agent, prompt, run) {
     args = ['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', room.folder];
     if (WIN && settings.sandboxFix) args.push('-c', 'windows.sandbox="unelevated"');
     args.push('-c', `agents.max_concurrent_threads_per_session=${MAX_HELPERS}`, '-c', 'agents.max_depth=1');
+    if (pass) args.push('-c', `mcp_servers.computer.url="${address}"`, '-c', 'mcp_servers.computer.tool_timeout_sec=86400', '-c', 'mcp_servers.computer.default_tools_approval_mode="approve"'); // the card is the approval
     if (run.quick) args.push('-c', 'model_reasoning_effort="low"');
     if (memo.session) args.push('resume', memo.session);
     args.push('-');
@@ -245,11 +271,14 @@ function runAgent(room, agent, prompt, run) {
     const child = spawn(cmd[0], [...cmd.slice(1), ...args],
       { cwd: room.folder, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'],
         // Claude waits for its helpers, so the turn has one answer. Helpers can't start more helpers.
-        env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(MAX_HELPERS), CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1' } });
+        env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(MAX_HELPERS), CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1', MCP_TOOL_TIMEOUT: '86400000' } });
     run.child = child;
     const out = { text: '', session: null, files: new Set(), error: null, blocked: false };
     let buf = '', err = '', timedOut = false, settled = false;
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, TURN_LIMIT_MS);
+    const late = () => { timedOut = true; killTree(child); };
+    let timer = setTimeout(late, TURN_LIMIT_MS), waits = 0;
+    // The time limit doesn't count while it waits for your click.
+    run.hold = (on) => { waits += on ? 1 : -1; clearTimeout(timer); if (!waits && !settled) timer = setTimeout(late, TURN_LIMIT_MS); note(waits ? 'is waiting for you to allow something' : 'is working'); };
     const note = (doing) => { if (run.doing !== doing) { run.doing = doing; push(room); } };
     const rel = (p) => {
       const r = path.relative(room.folder, path.resolve(room.folder, String(p)));
@@ -322,6 +351,7 @@ function runAgent(room, agent, prompt, run) {
             const f = b.input?.file_path;
             if ((b.name === 'Edit' || b.name === 'Write') && f) { out.files.add(rel(f)); note(`is writing ${rel(f)}`); }
             else if (b.name === 'Agent' || b.name === 'Task') note('is working with helpers');
+            else if (b.name?.startsWith('mcp__computer__')) { /* the card says it */ }
             else if (b.name === 'Read' && f) note(`is reading ${rel(f)}`);
             else note('is looking through the files');
           }
@@ -362,7 +392,7 @@ function runAgent(room, agent, prompt, run) {
     const finish = (code) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimeout(timer); pass?.done();
       run.child = null;
       if (buf.trim().startsWith('{')) { try { onEvent(JSON.parse(buf)); } catch { /* partial line */ } }
       if (timedOut) out.error = 'That turn ran for 30 minutes, so the app stopped it.';
@@ -490,6 +520,7 @@ async function work(room, to) {
 
 // ---------- web server (this computer only) ----------
 const page = fs.readFileSync(path.join(__dirname, 'index.html'));
+let myPort = 0;
 const allowedHosts = new Set(); // filled in once the port is known
 // Lets the speech model use more than one processor core.
 const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' };
@@ -568,6 +599,9 @@ const api = {
     if (!runs.has(room.id)) { room.nextAgent = m.from; work(room, to); }
     return {};
   },
+  // Your click on a card for running something.
+  async allow({ step, yes }) { if (!programs.answer(String(step), yes === true)) throw new Oops('That one is already settled.'); return {}; },
+  async endStep({ step }) { programs.end(String(step)); return {}; },
   // Everything they've made in this project, newest first.
   async files({ id }) {
     const room = getRoom(id), list = new Map();
@@ -587,6 +621,7 @@ const api = {
     return {};
   },
   async settings(v) {
+    if ('programs' in v) settings.programs = v.programs === true;
     if ('sandboxFix' in v) settings.sandboxFix = !!v.sandboxFix;
     if (v.voice) settings.voice = cleanVoice({ ...settings.voice, ...v.voice });
     if ('lastRoom' in v) settings.lastRoom = String(v.lastRoom).slice(0, 20);
@@ -599,6 +634,9 @@ const server = http.createServer(async (req, res) => {
   const json = (code, v) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
   // Blocks other websites from reaching the app through your browser.
   if (!allowedHosts.has(req.headers.host)) return json(403, { error: 'Not allowed.' });
+  // The agents' own way in, only for asking to run something. Browsers always say where they come from, so they're refused.
+  const pass = /^\/computer\/([a-f0-9]{48})$/.exec(req.url)?.[1];
+  if (pass) return req.headers.origin || req.headers['sec-fetch-site'] ? json(403, { error: 'Not allowed.' }) : programs.handle(req, res, pass, body);
   if (key && req.headers['x-room-key'] !== key) return json(403, { error: 'Not allowed.' });
   const origin = req.headers.origin;
   if (origin && !allowedHosts.has(origin.replace(/^http:\/\//, ''))) return json(403, { error: 'Not allowed.' });
@@ -650,11 +688,11 @@ return {
   listen: (port) => new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
-      const p = server.address().port;
+      const p = myPort = server.address().port;
       allowedHosts.add(`127.0.0.1:${p}`).add(`localhost:${p}`);
       resolve(p);
     });
   }),
-  stopAll() { for (const id of [...calls.keys()]) closeCall(id); for (const r of runs.values()) { r.stopped = true; killTree(r.child); } agents.stopAll(); },
+  stopAll() { programs.stopAll(); for (const id of [...calls.keys()]) closeCall(id); for (const r of runs.values()) { r.stopped = true; killTree(r.child); } agents.stopAll(); },
 };
 };

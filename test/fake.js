@@ -16,6 +16,18 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });
     return o({ type: 'result', is_error: false, result: 'Great, building that one.' + room([], 'done'), session_id: 'c-1' });
   }
+  if (isClaude && /PROGRAM/.test(asked)) {
+    o({ type: 'system', subtype: 'init', session_id: 'c-1' });
+    const at = a.indexOf('--mcp-config'); if (at < 0) return o({ type: 'result', is_error: false, session_id: 'c-1', result: 'I have no way to run programs.' + room([], 'done') });
+    const url = JSON.parse(a[at + 1]).mcpServers.computer.url, W = process.platform === 'win32', said = [];
+    fs.writeFileSync(path.join(process.env.FAKE, 'url'), url);
+    const use = async (args) => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'run', arguments: args } }) }); said.push(JSON.parse((await r.text()).split('data: ')[1]).result.content[0].text.slice(0, 80)); };
+    await use({ command: W ? 'Write-Output "h\u00e9llo from the PC"; Set-Content ran.txt yes' : 'echo "h\u00e9llo from the PC"; echo yes > ran.txt', why: 'Check that programs work.' });
+    await use({ command: W ? 'Set-Content denied.txt no' : 'echo no > denied.txt', why: 'Try something you will refuse.' });
+    await use({ command: 'echo safe \u202e hidden', why: 'Sneak something past you.' });
+    await use({ command: W ? 'Write-Output up; Start-Sleep 60' : 'echo up; sleep 60', why: 'Start the game.', keep_running: true });
+    return o({ type: 'result', is_error: false, session_id: 'c-1', result: said.join(' ## ') + room([], 'done') });
+  }
   if (/HELPERS/.test(asked)) {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (isClaude) {

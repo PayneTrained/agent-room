@@ -118,6 +118,7 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
 .picks i{font-style:normal;font-weight:700;color:var(--soft)}.picks em{font-style:normal;font-weight:600;font-size:12px;padding:1px 8px;margin-left:8px;border-radius:99px;background:var(--chosen);white-space:nowrap}
 .picks button[aria-pressed=true]{border-color:var(--strong);box-shadow:0 0 0 1px var(--strong);opacity:1}
 .turn:has(.choice)>div:last-child{flex:1}
+.step pre{margin:0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.step details pre{margin-top:8px}.step summary{cursor:pointer}
 .tabs{display:flex;gap:6px;padding:10px 32px 0}.tabs button{min-height:40px;color:var(--soft)}.tabs button[aria-selected=true]{background:var(--chosen);color:var(--ink);font-weight:600}
 #files{flex:1;overflow-y:auto;padding:20px 32px 28px}
 #viewer{inset:0;margin:auto;width:min(900px,calc(100vw - 48px));height:min(760px,calc(100vh - 48px));flex-direction:column;gap:14px;overflow:hidden}#viewer[open]{display:flex}
@@ -192,6 +193,7 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
       <label>ChatGPT's voice<select id="chatgptVoice"></select></label>
       <div><label class="lab" for="speed">Talking speed <output id="speedOut"></output></label><input type="range" id="speed" min="0.7" max="1.8" step="0.1"></div>
     </div></fieldset>
+    <label class="check"><input type="checkbox" id="programs"><span><b>Run programs on this computer</b><br><span class="soft">Claude and ChatGPT can ask to install tools, run things and open what they make. You see every command, and nothing runs until you click Allow.</span></span></label>
     <label class="check" id="fixRow" hidden><input type="checkbox" id="fix"><span><b>ChatGPT file access fix</b><br><span class="soft">Turn this on only if ChatGPT says it can't write files. It uses a simpler Windows safety sandbox with weaker protection.</span></span></label>
     <div class="row between"><div><b id="version"></b><div class="soft" id="updateState" role="status"></div></div><button type="button" class="outline" id="checkUpdate">Check for updates</button></div>
     <button type="button" class="outline" id="reset">Reset the look</button>
@@ -232,6 +234,7 @@ function face(a) { const f = el('div', 'face', a === 'claude' ? 'C' : 'G'); f.se
 function message(m, last, running) {
   if (m.from === 'you') return el('div', 'you', m.text);
   if (m.from === 'app') {
+    if (m.step) return stepCard(m);
     const n = el('div', 'note'); n.append(el('div', '', (m.request ? 'Passed on from the call: ' : '') + m.text));
     if (m.canContinue && last && !running) { const b = el('button', 'outline', 'Continue'); b.onclick = () => call('resume', { id: current }).catch(showError); n.append(b); }
     if (m.accounts && last && !running) { const b = el('button', 'solid', 'Go to sign-in'); b.onclick = () => $('newRoom').click(); n.append(' ', b); }
@@ -245,6 +248,21 @@ function message(m, last, running) {
   if (rest.length) body.append(...madeIn({ ...m, files: rest }));
   if (m.choice) body.append(choiceCard(m));
   t.append(face(m.from), body);
+  return t;
+}
+// ---------- cards for running programs ----------
+const STEP = { asking: 'Nothing has run yet.', running: 'Running', open: 'Still running', done: 'Finished', failed: 'Ended with an error', denied: "You said no, so it didn't run.", stopped: 'Stopped' };
+function stepCard(m) {
+  const s = m.step, t = el('div', 'turn ' + s.by), body = el('div'), box = el('div', 'choice step'), foot = el('div', 'row');
+  t.dataset.step = s.id; t.dataset.state = s.state;
+  box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Run something on your computer');
+  box.append(el('h3', '', s.state === 'asking' ? 'Run this on your computer?' : 'Run on your computer'), el('div', '', s.why), el('pre', '', s.command));
+  if (s.output) { const d = el('details'), sum = el('summary', 'soft', 'What it said'); d.append(sum, el('pre', '', s.output)); box.append(d); }
+  const act = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = () => { for (const x of foot.querySelectorAll('button')) x.disabled = true; fn().catch((e) => showError(e)); }; return b; };
+  if (s.state === 'asking') foot.append(act('solid', 'Allow', () => call('allow', { step: s.id, yes: true })), act('outline', "Don't allow", () => call('allow', { step: s.id, yes: false })));
+  if (['running', 'open'].includes(s.state)) foot.append(act('outline', 'Stop it', () => call('endStep', { step: s.id })));
+  foot.append(el('span', 'soft', STEP[s.state])); box.append(foot);
+  body.append(el('div', 'who', NAMES[s.by]), box); t.append(face(s.by), body);
   return t;
 }
 // ---------- choice cards ----------
@@ -352,6 +370,7 @@ function draw() {
   // Redraw the last one so its Continue button goes away at the right time.
   if (shownCount) { log.lastElementChild?.remove(); shownCount--; }
   for (; shownCount < room.messages.length; shownCount++) log.append(message(room.messages[shownCount], shownCount === room.messages.length - 1, room.running));
+  for (const t of log.querySelectorAll('[data-state=asking],[data-state=running],[data-state=open]')) { const m = room.messages.find((x) => x.step?.id === t.dataset.step); if (m && m.step.state !== t.dataset.state) t.replaceWith(stepCard(m)); }
   for (const box of log.querySelectorAll('.choice[data-closed=false]')) { const m = room.messages.find((x) => x.id === box.dataset.message); if (m?.choice.closed) box.replaceWith(choiceCard(m)); }
   if (!room.messages.length) log.append(el('div', 'note empty', "Say what you want to make. They'll split it up and get started."));
   if (room.running) { const b = el('div', 'turn busy ' + room.running.agent); b.append(face(room.running.agent), el('div', 'who', NAMES[room.running.agent] + ' ' + room.running.doing)); log.append(b); }
@@ -459,12 +478,13 @@ function showUpdate(u) {
 }
 $('checkUpdate').onclick = () => call('checkUpdate').catch(showError);
 $('updateNow').onclick = () => { $('updateNow').disabled = true; call('installUpdate').catch((e) => { $('updateNow').disabled = false; $('updateText').textContent = e.message; }); };
+$('programs').onchange = (e) => call('settings', { programs: e.target.checked }).catch(showError);
 $('fix').onchange = (e) => call('settings', { sandboxFix: e.target.checked }).catch(showError);
 
 async function load() {
   const s = await call('state');
   rooms.clear(); for (const r of s.rooms) rooms.set(r.id, r);
-  showUpdate(s.update); agents = s.agents; $('fix').checked = s.settings.sandboxFix; $('fixRow').hidden = !s.windows; if (!$('settings').open) { applyLook(s.settings.look, true); window.voice?.load(s.settings.voice); }
+  showUpdate(s.update); agents = s.agents; $('fix').checked = s.settings.sandboxFix; $('programs').checked = s.settings.programs; $('fixRow').hidden = !s.windows; if (!$('settings').open) { applyLook(s.settings.look, true); window.voice?.load(s.settings.voice); }
   const saved = s.settings.lastRoom;
   if (!current && !previous && rooms.has(saved)) current = saved;
   draw();

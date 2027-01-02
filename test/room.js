@@ -42,8 +42,9 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   ok('the click reaches them', await pg.evaluate("rooms.get(current).messages.some((m)=>m.from==='you'&&m.text==='I pick \"Side list\".') && document.querySelector('.picks button:nth-child(2)').getAttribute('aria-pressed')==='true' && document.querySelector('.picks button').disabled"));
   await until("!rooms.get(current).running", 30000);
 
+  const say = async (text) => { await pg.fill('#msg', text); await pg.keyboard.press('Enter'); };
   // Helpers, one agent after the other.
-  await pg.fill('#msg', 'HELPERS please'); await pg.keyboard.press('Enter');
+  await say('HELPERS please');
   await until("document.querySelectorAll('.helper.claude').length===2 && document.querySelectorAll('.helper.done').length===1");
   ok('helpers show beside the chat', await pg.evaluate("!helpers.hidden && helpersNote.textContent==='1 working, 1 finished' && helperList.textContent.includes('Writing skins.txt')"), await pg.evaluate('helperList.innerText'));
   await until("document.querySelector('.helper.chatgpt.working')"); await pg.screenshot({ path: path.join(shots, 'helpers.png') });
@@ -54,6 +55,23 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
     const got = [...tasks.querySelectorAll('.task b')].map((x) => x.textContent.slice(4)).join(''); r.tasks = keep; draw(); return got === '352104';
   }));
   ok('helpers finish', await pg.evaluate("helpersNote.textContent==='All finished' && !log.textContent.includes('Helper:')"));
+
+  // Running programs: off at first, then every step asks.
+  await pg.click('[data-to=claude]'); await say('PROGRAM one');
+  await until("rooms.get(current).messages.some((m) => m.text.includes('no way to run programs')) && !rooms.get(current).running"); ok('programs are off at first', true);
+  await pg.click('#settingsBtn'); await pg.click('#programs'); await pg.click('#closeSettings'); await wait(300); await say('PROGRAM two');
+  const asking = "document.querySelectorAll('[data-state=asking]').length===1";
+  await until(asking); await wait(300); ok('nothing runs before you allow it', !fs.existsSync(path.join(folder, 'ran.txt'))); await pg.screenshot({ path: path.join(shots, 'allow.png') });
+  ok('only your click can allow it', await pg.evaluate("call('allow',{step:'nope',yes:true}).then(()=>false,()=>true)"));
+  await pg.click('[data-state=asking] .solid'); await until("rooms.get(current).messages.filter((m) => m.step).length===2 && " + asking, 30000);
+  ok('runs once allowed', fs.existsSync(path.join(folder, 'ran.txt')) && await pg.evaluate("rooms.get(current).messages.find((m) => m.step).step.output==='h\u00e9llo from the PC'"), await pg.evaluate("JSON.stringify(rooms.get(current).messages.find((m) => m.step).step.output)"));
+  await pg.click('[data-state=asking] .outline'); await until("rooms.get(current).messages.filter((m) => m.step).length===3 && " + asking);
+  ok('your no is kept', !fs.existsSync(path.join(folder, 'denied.txt')));
+  await pg.click('[data-state=asking] .solid'); await until("!rooms.get(current).running && document.querySelector('[data-state=open]')", 30000);
+  const told = await pg.evaluate("rooms.get(current).messages.filter((m) => m.from==='claude').at(-1).text"); ok('they hear what happened', /Finished.*said no.*hidden characters.*Still running/s.test(told), told);
+  await pg.click('[data-state=open] .outline'); await until("rooms.get(current).messages.findLast((m) => m.step).step.state==='stopped'"); ok('you can stop what they started', true);
+  ok('their way in closes after the turn', (await fetch(fs.readFileSync(path.join(F, 'url'), 'utf8'), { method: 'POST', body: '{}' })).status === 403);
+  await pg.click('[data-to=both]');
 
   // Live call. The newest kind is refused, so this also checks the step down to the older kind.
   await pg.click('#voiceChat'); const offer = await file('offer');
