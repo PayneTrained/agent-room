@@ -18,6 +18,10 @@ After that, new versions install on their own when you close the app.
 
 On a live call, your voice goes to OpenAI through your ChatGPT sign-in. With Talk and regular voice chat, your speech is turned into text, and their voices are made, on your own computer, and the sound never leaves it.
 
+## Helpers
+
+Claude and ChatGPT can each start up to three helpers for separate parts of a bigger job, or when you ask for them. They're listed beside the chat with what each one is for. Helpers use up your plan limits faster.
+
 ## Files and choices
 
 The chat shows a picture of each file they make, and the Files tab lists them all. Click one to open it. When they need you to choose, a card with the options shows up in the chat. Click one to answer.

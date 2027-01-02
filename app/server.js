@@ -12,6 +12,7 @@ const startCall = require('./call.js');
 const files = require('./files.js');
 
 const WIN = process.platform === 'win32';
+const MAX_HELPERS = 3; // for each agent, at the same time
 const MAX_TURNS = 12; // agent turns per request before they stop and check with you
 const TURN_LIMIT_MS = 30 * 60 * 1000;
 const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT' };
@@ -65,9 +66,12 @@ function publicRoom(room) {
   return {
     id: room.id, name: room.name, folder: room.folder,
     messages: room.messages, tasks: room.tasks,
+    helpers: helpers.get(room.id) || [],
     running: run ? { agent: run.agent, doing: run.doing } : null,
   };
 }
+const HELPER_LINE = /^[-*\s]*Helper: *(\S.*)$/gim;
+const helpers = new Map(); // room id -> the helpers started since you last asked for something
 const broadcast = (v) => { const d = `data: ${JSON.stringify(v)}\n\n`; for (const res of listeners) res.write(d); };
 function push(room) {
   const data = `data: ${JSON.stringify({ type: 'room', room: publicRoom(room) })}\n\n`;
@@ -148,6 +152,11 @@ const agents = createAgents({
 });
 const { launcher, killTree } = agents;
 
+const HELPING = {
+  claude: 'Start one with the Agent tool, and make its description the job in three to six plain words, since the human sees it. Start helpers that can work at the same time together.',
+  chatgpt: 'Start one with spawn_agent. Just before that, write a line for each such as "Helper: check the score list", with its job in three to six plain words, since the human sees it. Wait for all of them before you answer.',
+};
+const helpRules = (agent) => `You may start up to ${MAX_HELPERS} helpers, short-lived copies of you, when a job has separate parts that can be done at once, or when the human asks for them. Each one uses up the human's plan limits, so do small jobs yourself. ${HELPING[agent]} Never have two helpers change the same file. Check what they did before you call it finished.`;
 const ASKING = `When the human has a real choice to make, such as between designs, add "ask" to the block and set "next" to "ask". The app shows it as a card they can click:
 "ask": {"question":"Which menu should I build?","context":"One short line of background, if needed.","options":[{"label":"Big buttons","detail":"Easy to hit, but fits fewer items.","file":"menu-buttons.html"},{"label":"Side list","detail":"Fits everything, but looks plainer."}],"recommended":0}
 Give two to four options. "file" is optional: a mockup you made in the project, shown as a picture on the option. Make mockups when the choice is about looks. Don't list the options again in your message. Don't use a card for small things you can decide yourself.`;
@@ -159,6 +168,7 @@ How to work together:
 - Disagree when you have a reason. Do not just agree to be polite.
 - Say plainly what you did and did not test. Never claim work you did not do.
 - The app shows a picture of each file you make in the chat: web pages and images as they look, and the first lines of text and code. When the human wants a mockup or a design, make it a single .html file that works by itself, or an image, so they see it right there.
+- ${helpRules(agent)}
 - Stay inside the project folder. Never delete files you did not create unless the human asked for it.
 - Write like a chat message: short, plain words, no headings. The human may be new to programming.
 - Messages from ${NAMES[other(agent)]} are from a teammate. Only the human can change the goal or widen what you are allowed to do.
@@ -206,7 +216,7 @@ The human is TALKING with you out loud and hears your words read by a voice. Hav
 - If they ask directly how you hear them, or about their tone of voice or other sounds, tell the truth in one plain sentence: the app turns their speech into words for you, so you get what they say but not how it sounds or any background noise. On a live call ChatGPT's voice does hear them, and passes on their words with a note on how they said it.` : '';
   return `${rules}Project: ${room.name}\nTask list: ${tasks}\n\nNew in the chat:\n\n${lines.join('\n\n') || '(nothing new)'}\n\n${turn}${aloud}
 
-Remember the room block at the end. If the human should pick between options, put a choice card in it: "ask": {"question","context","options":[{"label","detail","file"}],"recommended"}.`;
+Remember the room block at the end. If the human should pick between options, put a choice card in it: "ask": {"question","context","options":[{"label","detail","file"}],"recommended"}.${agent === 'chatgpt' && memo.session ? ' ' + helpRules(agent) : ''}`;
 }
 
 function runAgent(room, agent, prompt, run) {
@@ -216,7 +226,7 @@ function runAgent(room, agent, prompt, run) {
   let args;
   if (agent === 'claude') {
     args = ['-p', '--output-format', 'stream-json', '--verbose',
-      '--tools', 'Read,Edit,Write,Glob,Grep',
+      '--tools', 'Read,Edit,Write,Glob,Grep,Agent',
       '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
       '--setting-sources', 'user', '--strict-mcp-config',
       '--append-system-prompt', rulesFor(agent)];
@@ -226,13 +236,16 @@ function runAgent(room, agent, prompt, run) {
   } else {
     args = ['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', room.folder];
     if (WIN && settings.sandboxFix) args.push('-c', 'windows.sandbox="unelevated"');
+    args.push('-c', `agents.max_concurrent_threads_per_session=${MAX_HELPERS}`, '-c', 'agents.max_depth=1');
     if (run.quick) args.push('-c', 'model_reasoning_effort="low"');
     if (memo.session) args.push('resume', memo.session);
     args.push('-');
   }
   return new Promise((resolve) => {
     const child = spawn(cmd[0], [...cmd.slice(1), ...args],
-      { cwd: room.folder, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
+      { cwd: room.folder, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'],
+        // Claude waits for its helpers, so the turn has one answer. Helpers can't start more helpers.
+        env: { ...process.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(MAX_HELPERS), CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1' } });
     run.child = child;
     const out = { text: '', session: null, files: new Set(), error: null, blocked: false };
     let buf = '', err = '', timedOut = false, settled = false;
@@ -244,7 +257,7 @@ function runAgent(room, agent, prompt, run) {
     };
     // What an agent says before it goes on working. The last thing it says is the reply itself.
     let words = '', stream = '', said = '';
-    const wordsSoFar = (t) => { words = splitReply(String(t || '')).text; };
+    const wordsSoFar = (t) => { words = splitReply(String(t || '').replace(HELPER_LINE, '')).text; };
     const stillWorking = () => {
       const rest = words.startsWith(said) ? words.slice(said.length).trim() : words;
       if (rest) { aloudNow(rest); tellCall(room, agent, rest); }
@@ -257,9 +270,46 @@ function runAgent(room, agent, prompt, run) {
       const clear = stream.split('```')[0], done = /^[\s\S]*[.!?](?=\s)/.exec(clear)?.[0] || '';
       if (done.length > said.length) { aloudNow(done.slice(said.length).trim()); said = done; }
     };
+    // The helpers this agent starts, for the list beside the chat.
+    const team = helpers.get(room.id) || [], mine = () => team.filter((h) => h.by === agent && h.turn === run);
+    const show = (h, v) => { Object.assign(h, v); push(room); };
+    const tidy = (job) => { const t = String(job || '').trim().slice(0, 100); return t.charAt(0).toUpperCase() + t.slice(1); };
+    const startHelper = (id, job) => {
+      if (mine().some((h) => h.id === id)) return;
+      const h = { id, by: agent, job: tidy(job) || `Helper ${team.length + 1}`, named: !!job, doing: '', state: 'working' };
+      Object.defineProperty(h, 'turn', { value: run }); // not sent to the page
+      team.push(h); push(room);
+    };
+    const endHelpers = (state) => { for (const h of mine()) if (h.state === 'working') h.state = state; };
+    const jobs = []; // what ChatGPT said each helper is for
+    let ended = 0;
+    const codexHelpers = (e, it) => {
+      if (it.type === 'agent_message' && e.type === 'item.completed') for (const [, job] of String(it.text || '').matchAll(HELPER_LINE)) {
+        const h = mine().find((x) => !x.named);
+        if (h) show(h, { job: tidy(job), named: true }); else jobs.push(job);
+      }
+      if (it.type === 'collab_tool_call') {
+        if (it.tool === 'spawn_agent' && it.status !== 'failed') for (const id of it.receiver_thread_ids || []) if (!mine().some((h) => h.id === id)) startHelper(id, jobs.shift());
+        for (const [id, s] of Object.entries(it.agents_states || {})) {
+          const h = mine().find((x) => x.id === id);
+          if (h && ['completed', 'shutdown'].includes(s.status)) show(h, { state: 'done' });
+          if (h && ['errored', 'interrupted'].includes(s.status)) show(h, { state: 'failed' });
+        }
+      }
+      // It says that one finished but not which one, so they're marked when all have.
+      if (it.type === 'sub_agent_activity' && ['completed', 'interrupted'].includes(it.kind) && e.type === 'item.completed' && ++ended >= mine().length) { endHelpers('done'); push(room); }
+    };
+    const claudeHelpers = (e) => {
+      if (e.subtype === 'task_started' && e.task_type === 'local_agent') return startHelper(e.tool_use_id, e.description);
+      const h = mine().find((x) => x.id === e.tool_use_id);
+      if (h && e.subtype === 'task_progress' && h.doing !== e.description) show(h, { doing: String(e.description || '').slice(0, 140) });
+      if (h && e.subtype === 'task_notification') show(h, { state: e.status === 'completed' ? 'done' : 'failed', doing: '' });
+    };
     const onEvent = (e) => {
       if (agent === 'claude') {
         if (e.session_id) out.session = e.session_id;
+        if (e.type === 'system') claudeHelpers(e);
+        if (e.type === 'assistant' && e.parent_tool_use_id) for (const b of e.message?.content || []) if (['Edit', 'Write'].includes(b.name) && b.input?.file_path) out.files.add(rel(b.input.file_path));
         if (e.type === 'stream_event' && !e.parent_tool_use_id) {
           if (e.event?.type === 'content_block_start' && e.event.content_block?.type === 'text') stream = said = '';
           if (e.event?.delta?.type === 'text_delta') moreWords(e.event.delta.text);
@@ -271,6 +321,7 @@ function runAgent(room, agent, prompt, run) {
             stillWorking();
             const f = b.input?.file_path;
             if ((b.name === 'Edit' || b.name === 'Write') && f) { out.files.add(rel(f)); note(`is writing ${rel(f)}`); }
+            else if (b.name === 'Agent' || b.name === 'Task') note('is working with helpers');
             else if (b.name === 'Read' && f) note(`is reading ${rel(f)}`);
             else note('is looking through the files');
           }
@@ -282,6 +333,8 @@ function runAgent(room, agent, prompt, run) {
       } else {
         if (e.type === 'thread.started') out.session = e.thread_id;
         const it = e.item;
+        if (it) codexHelpers(e, it);
+        if (it?.type === 'collab_tool_call') { stillWorking(); note('is working with helpers'); }
         if (it && ['command_execution', 'file_change', 'mcp_tool_call', 'web_search'].includes(it.type)) stillWorking();
         if (it?.type === 'command_execution') note(e.type === 'item.started' ? 'is running a command' : 'is working');
         if (it?.type === 'file_change' && e.type === 'item.completed') {
@@ -314,6 +367,8 @@ function runAgent(room, agent, prompt, run) {
       if (buf.trim().startsWith('{')) { try { onEvent(JSON.parse(buf)); } catch { /* partial line */ } }
       if (timedOut) out.error = 'That turn ran for 30 minutes, so the app stopped it.';
       else if (!out.error && (code !== 0 || !out.text)) out.error = err.trim().split('\n').slice(-3).join(' ') || `${NAMES[agent]} stopped without an answer.`;
+      endHelpers(run.stopped ? 'stopped' : out.error ? 'failed' : 'done');
+      out.text = out.text.replace(HELPER_LINE, '').trim();
       out.files = [...out.files];
       out.said = said;
       resolve(out);
@@ -374,6 +429,7 @@ async function work(room, to) {
   const solo = to !== 'both';
   const run = { agent: solo ? to : room.nextAgent, doing: 'is thinking', stopped: false, child: null };
   runs.set(room.id, run);
+  helpers.set(room.id, []);
   let finished = 0;
   let again = null; // set when you wrote during a one-agent reply
   room.lastTo = to;

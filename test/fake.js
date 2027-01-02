@@ -16,6 +16,27 @@ let p = ''; process.stdin.on('data', d => p += d).on('end', async () => {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });
     return o({ type: 'result', is_error: false, result: 'Great, building that one.' + room([], 'done'), session_id: 'c-1' });
   }
+  if (/HELPERS/.test(asked)) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (isClaude) {
+      const sys = (subtype, i, more) => o({ type: 'system', subtype, task_type: 'local_agent', tool_use_id: 'tu_' + i, ...more });
+      o({ type: 'system', subtype: 'init', session_id: 'c-1' });
+      o({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', name: 'Agent', input: { description: 'Check the menu' } }] } });
+      sys('task_started', 1, { description: 'Check the menu' }); sys('task_started', 2, { description: 'Draw the snake skins' });
+      fs.writeFileSync('skins.txt', 'green');
+      sys('task_progress', 2, { description: 'Writing skins.txt' }); sys('task_notification', 1, { status: 'completed', summary: 'ok' });
+      await wait(1500); sys('task_notification', 2, { status: 'completed', summary: 'ok' });
+      return o({ type: 'result', is_error: false, session_id: 'c-1', result: 'My helpers are finished.' + room([], 'done') });
+    }
+    const it = (type, item) => o({ type: 'item.' + type, item });
+    o({ type: 'thread.started', thread_id: 'g-1' });
+    it('completed', { type: 'agent_message', text: "I'll split this up.\nHelper: test the score list" });
+    it('started', { id: 'i1', type: 'collab_tool_call', tool: 'spawn_agent', receiver_thread_ids: ['h-1'], prompt: null, agents_states: {}, status: 'in_progress' });
+    it('completed', { id: 'i1', type: 'collab_tool_call', tool: 'spawn_agent', receiver_thread_ids: ['h-1'], prompt: null, agents_states: {}, status: 'completed' });
+    await wait(1500); it('completed', { id: 'i2', type: 'sub_agent_activity', kind: 'completed' });
+    it('completed', { type: 'agent_message', text: 'The scores work.' + room([], 'done') });
+    return;
+  }
   if (isClaude && /MOCKUP/.test(asked)) {
     o({ type: 'system', subtype: 'init', session_id: 'c-1' });
     const page = (bg, body) => `<!doctype html><style>body{margin:0;font:28px sans-serif;background:${bg};color:#fff;height:100vh;display:grid;place-content:center;gap:20px;text-align:center}a{display:block;background:#fff3;padding:20px 60px;border-radius:16px}</style>${body}<script>document.body.append('drawn by script');alert('hi')</script>`;

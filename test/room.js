@@ -42,6 +42,15 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   ok('the click reaches them', await pg.evaluate("rooms.get(current).messages.some((m)=>m.from==='you'&&m.text==='I pick \"Side list\".') && document.querySelector('.picks button:nth-child(2)').getAttribute('aria-pressed')==='true' && document.querySelector('.picks button').disabled"));
   await until("!rooms.get(current).running", 30000);
 
+  // Helpers, one agent after the other.
+  await pg.fill('#msg', 'HELPERS please'); await pg.keyboard.press('Enter');
+  await until("document.querySelectorAll('.helper.claude').length===2 && document.querySelectorAll('.helper.done').length===1");
+  ok('helpers show beside the chat', await pg.evaluate("!helpers.hidden && helpersNote.textContent==='1 working, 1 finished' && helperList.textContent.includes('Writing skins.txt')"), await pg.evaluate('helperList.innerText'));
+  await until("document.querySelector('.helper.chatgpt.working')"); await pg.screenshot({ path: path.join(shots, 'helpers.png') });
+  ok("ChatGPT's helper has its job", await pg.evaluate("document.querySelector('.helper.chatgpt b').textContent==='Test the score list'"));
+  await until("!rooms.get(current).running", 30000);
+  ok('helpers finish', await pg.evaluate("helpersNote.textContent==='All finished' && !log.textContent.includes('Helper:')"));
+
   // Live call. The newest kind is refused, so this also checks the step down to the older kind.
   await pg.click('#voiceChat'); const offer = await file('offer');
   const answer = await pg.evaluate(async (offer) => {
