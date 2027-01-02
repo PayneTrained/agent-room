@@ -202,6 +202,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT' };
 const STATE = { todo: 'To do', doing: 'Working', review: 'Checking', done: 'Done' };
+const ORDER = ['doing', 'review', 'todo', 'done']; // what's being worked on first, finished last
 const rooms = new Map();
 let current = null, to = 'both', agents = {};
 
@@ -355,13 +356,13 @@ function draw() {
   if (!room.messages.length) log.append(el('div', 'note empty', "Say what you want to make. They'll split it up and get started."));
   if (room.running) { const b = el('div', 'turn busy ' + room.running.agent); b.append(face(room.running.agent), el('div', 'who', NAMES[room.running.agent] + ' ' + room.running.doing)); log.append(b); }
   if (atEnd) log.scrollTop = log.scrollHeight;
-  $('tasks').replaceChildren(...(room.tasks.length ? room.tasks.map((t) => {
+  $('tasks').replaceChildren(...(room.tasks.length ? [...room.tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)).map((t) => {
     const d = el('div', 'task'), l = el('div'); l.append(el('b', '', t.title), el('div', 'soft', t.owner)); d.append(l, el('div', 'soft', STATE[t.status])); return d;
   }) : [el('p', 'soft', 'Their plan will show up here.')]));
   const team = room.helpers || [], over = team.filter((h) => h.state !== 'working').length;
   $('helpers').hidden = !team.length;
   $('helpersNote').textContent = over < team.length ? `${team.length - over} working${over ? `, ${over} finished` : ''}` : 'All finished';
-  $('helperList').replaceChildren(...team.map((h) => {
+  $('helperList').replaceChildren(...[...team].sort((a, b) => (a.state !== 'working') - (b.state !== 'working')).map((h) => {
     const d = el('div', `helper ${h.by} ${h.state}`), l = el('div');
     l.append(el('b', '', h.job), el('div', 'soft doing', h.state === 'working' && h.doing ? h.doing : `For ${NAMES[h.by]}`));
     d.append(face(h.by), l, el('div', 'soft', { working: 'Working', done: 'Done', failed: "Didn't finish", stopped: 'Stopped' }[h.state])); return d;

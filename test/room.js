@@ -49,6 +49,10 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   await until("document.querySelector('.helper.chatgpt.working')"); await pg.screenshot({ path: path.join(shots, 'helpers.png') });
   ok("ChatGPT's helper has its job", await pg.evaluate("document.querySelector('.helper.chatgpt b').textContent==='Test the score list'"));
   await until("!rooms.get(current).running", 30000);
+  ok('active first, finished last', await pg.evaluate(() => {
+    const r = rooms.get(current), keep = r.tasks; r.tasks = ['done', 'todo', 'review', 'doing', 'done', 'doing'].map((status, i) => ({ id: 't' + i, title: 'Job ' + i, owner: 'Claude', status })); draw();
+    const got = [...tasks.querySelectorAll('.task b')].map((x) => x.textContent.slice(4)).join(''); r.tasks = keep; draw(); return got === '352104';
+  }));
   ok('helpers finish', await pg.evaluate("helpersNote.textContent==='All finished' && !log.textContent.includes('Helper:')"));
 
   // Live call. The newest kind is refused, so this also checks the step down to the older kind.
