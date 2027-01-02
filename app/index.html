@@ -491,8 +491,11 @@ async function load() {
 }
 draw();
 const es = new EventSource('/events');
-es.onopen = () => load().catch((e) => { $('openError').textContent = e.message; });
-es.onmessage = (e) => { const d = JSON.parse(e.data); if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); };
+// News that arrives while everything is loading is newer than what's loading, so it's kept for after.
+let held = null;
+es.onopen = () => { held = []; load().catch((e) => { $('openError').textContent = e.message; }).finally(() => { const news = held; held = null; for (const d of news) hear(d); }); };
+es.onmessage = (e) => { const d = JSON.parse(e.data); if (held) held.push(d); else hear(d); };
+function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); }
 </script>
 <script src="/voice/voice.js"></script>
 </body>
