@@ -52,6 +52,8 @@ const cleanVoice = (v) => ({
   speed: Math.min(1.8, Math.max(0.7, Number(v?.speed) || 1)),
 });
 settings.voice = cleanVoice(settings.voice);
+const SOUNDS = ['all', 'need', 'off'];
+if (!SOUNDS.includes(settings.sounds)) settings.sounds = 'all';
 settings.programs = settings.programs === true; // off until you turn it on
 const rooms = new Map();
 for (const f of fs.readdirSync(DATA)) {
@@ -641,6 +643,7 @@ const api = {
     return {};
   },
   async settings(v) {
+    if (SOUNDS.includes(v.sounds)) settings.sounds = v.sounds;
     if ('programs' in v) settings.programs = v.programs === true;
     if ('sandboxFix' in v) settings.sandboxFix = !!v.sandboxFix;
     if (v.voice) settings.voice = cleanVoice({ ...settings.voice, ...v.voice });

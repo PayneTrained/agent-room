@@ -73,6 +73,13 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   ok('their way in closes after the turn', (await fetch(fs.readFileSync(path.join(F, 'url'), 'utf8'), { method: 'POST', body: '{}' })).status === 403);
   await pg.click('[data-to=both]');
 
+  // Sounds: soft ones for messages, two notes at the end.
+  await pg.evaluate(() => { window.notes = []; const s = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { notes.push(this.frequency.value); return s.apply(this, a); }; });
+  const round = async () => { await pg.evaluate('notes.length = 0'); await say('hello'); await until('rooms.get(current).running'); await until('!rooms.get(current).running', 30000); await wait(500); return pg.evaluate('notes.join()'); };
+  await pg.click('[data-to=both]'); const heardAll = await round(); ok('a sound for each message, and one when they finish', heardAll === '784,659,988', heardAll);
+  await pg.click('#settingsBtn'); await pg.selectOption('#sounds', 'need'); const only = await round(); ok('only when they need you', only === '659,988', only);
+  await pg.selectOption('#sounds', 'off'); ok('off is quiet', await round() === ''); await pg.selectOption('#sounds', 'all'); await pg.click('#closeSettings');
+
   // Photos: copied for real, pasted with the keyboard, and dropped.
   await pg.click('[data-to=claude]');
   await pg.evaluate(async () => {

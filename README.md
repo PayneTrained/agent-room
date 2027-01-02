@@ -30,6 +30,10 @@ Turn on "Run programs on this computer" in Settings to let Claude and ChatGPT as
 
 Paste a screenshot, drop files on the window, or click Attach. Both agents see the pictures themselves. Files are saved in the project, in `photos` and `attachments`.
 
+## Sounds
+
+A soft note plays when one of them writes, and two rising notes play when they need you or are finished. Choose which ones you hear under Notification sound in Settings. Sounds stay off while voice is on.
+
 ## Files and choices
 
 The chat shows a picture of each file they make, and the Files tab lists them all. Click one to open it. When they need you to choose, a card with the options shows up in the chat. Click one to answer.

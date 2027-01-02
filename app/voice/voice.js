@@ -359,6 +359,6 @@
   };
   $('speed').oninput = (e) => { prefs.speed = +e.target.value; $('speedOut').textContent = prefs.speed + 'x'; keep(); };
   $('speed').onchange = () => sample('claude');
-  window.voice = { update: heard, midway, callOver, load: (v) => { prefs = { ...DEFAULT, ...v }; fill(); } };
+  window.voice = { on: () => mode !== 'off' || prefs.read, update: heard, midway, callOver, load: (v) => { prefs = { ...DEFAULT, ...v }; fill(); } };
   show();
 })();
