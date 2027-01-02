@@ -65,6 +65,11 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
     const r = rooms.get(current), keep = r.tasks; r.tasks = ['done', 'todo', 'review', 'doing', 'done', 'doing'].map((status, i) => ({ id: 't' + i, title: 'Job ' + i, owner: 'Claude', status })); draw();
     const got = [...tasks.querySelectorAll('.task b')].map((x) => x.textContent.slice(4)).join(''); r.tasks = keep; draw(); return got === '352104';
   }));
+  await pg.evaluate(() => { const r = rooms.get(current); window.keepTasks = r.tasks; r.tasks = [...Array(14)].map((_, i) => ({ id: 't' + i, title: 'Finished job ' + i, owner: 'Claude', status: 'done' })).concat({ id: 'n', title: 'Test the pause button', owner: 'ChatGPT', status: 'doing' }, { id: 'm', title: 'High score screen', owner: 'Claude', status: 'todo' }); draw(); });
+  const seen = () => pg.evaluate("[...tasks.querySelectorAll('.task')].filter((x) => x.checkVisibility()).length");
+  ok('finished tasks fold away', await seen() === 2 && (await pg.textContent('#tasks summary')) === 'Done (14)'); await pg.screenshot({ path: path.join(shots, 'done.png') });
+  await pg.click('#tasks summary'); await wait(100); await pg.evaluate('draw()'); ok('and stay open once you open them', await seen() === 16); await pg.screenshot({ path: path.join(shots, 'done-open.png') });
+  await pg.evaluate('rooms.get(current).tasks = keepTasks; draw()');
   ok('helpers finish', await pg.evaluate("helpersNote.textContent==='All finished' && !log.textContent.includes('Helper:')"));
 
   // Zips and programs they make.

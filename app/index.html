@@ -44,6 +44,7 @@ header h1{font-size:calc(var(--fs) + 1px);font-weight:600;overflow:hidden;text-o
 #paneBody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}#paneBody pre{flex:1 0 auto;margin:0;border-radius:0;padding:16px 18px;background:none;white-space:pre-wrap;overflow-wrap:anywhere}#paneBody img{margin:auto;max-width:100%;display:block}
 .file .shot:has(.packed){aspect-ratio:auto;min-height:124px;flex:1}.packed{display:grid;justify-items:center;gap:8px;color:var(--soft)}.file .packed img,.packed img{width:48px;height:48px;object-fit:contain}.inside{display:grid;gap:14px;padding:24px 18px;justify-items:start}.inside .packed{display:flex;align-items:center;gap:12px}#paneBody .packed img{margin:0}#paneBody .inside pre{justify-self:stretch;padding:12px;background:var(--side);border-radius:8px}
 .qr{width:100%;max-width:230px;background:#fff;border-radius:12px;justify-self:center}.code{font-size:30px;font-weight:700;letter-spacing:3px;text-align:center;font-variant-numeric:tabular-nums}#phoneBox{overflow-wrap:anywhere}#phoneBox:empty{display:none}
+.tucked summary{min-height:40px;display:list-item;line-height:40px;cursor:pointer;font-weight:600;color:var(--soft);border-radius:8px}.tucked[open] summary{margin-bottom:6px}.tucked .task{margin-bottom:10px}#side aside .tucked summary{margin:0 12px}#side aside #helperList .helper{margin:0 0 10px}#side #tasks .tucked .task{margin:0 12px 10px}#side #helperList{margin:10px 12px 0}#side #helperList .tucked summary{margin:0}
 .hear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .soft{color:var(--soft);font-size:calc(var(--fs) - 1px)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -439,6 +440,14 @@ async function drawFiles(room) {
   $('files').replaceChildren(list.length ? box : el('p', 'note', 'Files they make will show up here.'));
 }
 function showError(e) { $('sendError').textContent = e.message; $('sendError').hidden = false; }
+// Finished things fold away under one line, and stay open only if you opened them.
+const unfolded = new Set();
+function tucked(what, rows) {
+  if (!rows.length) return [];
+  const key = current + what, d = el('details', 'tucked'); d.open = unfolded.has(key); d.append(el('summary', '', `Done (${rows.length})`), ...rows);
+  d.ontoggle = () => unfolded[d.open ? 'add' : 'delete'](key);
+  return [d];
+}
 let shownCount = 0, shownRoom = null;
 function draw() {
   const room = rooms.get(current);
@@ -464,17 +473,19 @@ function draw() {
   if (!room.messages.length) log.append(el('div', 'note empty', "Say what you want to make. They'll split it up and get started."));
   if (room.running) { const b = el('div', 'turn busy ' + room.running.agent); b.append(face(room.running.agent), el('div', 'who', NAMES[room.running.agent] + ' ' + room.running.doing)); log.append(b); }
   if (atEnd) log.scrollTop = log.scrollHeight;
-  $('tasks').replaceChildren(...(room.tasks.length ? [...room.tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)).map((t) => {
+  const jobs = [...room.tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)), row = (t) => {
     const d = el('div', 'task'), l = el('div'); l.append(el('b', '', t.title), el('div', 'soft', t.owner)); d.append(l, el('div', 'soft', STATE[t.status])); return d;
-  }) : [el('p', 'soft', 'Their plan will show up here.')]));
+  }, ended = jobs.filter((t) => t.status === 'done');
+  $('tasks').replaceChildren(...(jobs.length ? [...jobs.filter((t) => t.status !== 'done').map(row), ...tucked('tasks', ended.map(row))] : [el('p', 'soft', 'Their plan will show up here.')]));
   const team = room.helpers || [], over = team.filter((h) => h.state !== 'working').length;
   $('helpers').hidden = !team.length;
   $('helpersNote').textContent = over < team.length ? `${team.length - over} working${over ? `, ${over} finished` : ''}` : 'All finished';
-  $('helperList').replaceChildren(...[...team].sort((a, b) => (a.state !== 'working') - (b.state !== 'working')).map((h) => {
+  const person = (h) => {
     const d = el('div', `helper ${h.by} ${h.state}`), l = el('div');
     l.append(el('b', '', h.job), el('div', 'soft doing', h.state === 'working' && h.doing ? h.doing : `For ${NAMES[h.by]}`));
     d.append(face(h.by), l, el('div', 'soft', { working: 'Working', done: 'Done', failed: "Didn't finish", stopped: 'Stopped' }[h.state])); return d;
-  }));
+  };
+  $('helperList').replaceChildren(...team.filter((h) => h.state !== 'done').sort((a, b) => (a.state !== 'working') - (b.state !== 'working')).map(person), ...tucked('helpers', team.filter((h) => h.state === 'done').map(person)));
 }
 function button(cls, text, fn) { const b = el('button', cls, text); b.type = 'button'; b.onclick = () => { b.disabled = true; fn().catch((e) => { b.disabled = false; $('openError').textContent = e.message; }); }; return b; }
 let drawnAgents = {};
