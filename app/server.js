@@ -11,6 +11,7 @@ const createAgents = require('./agents.js');
 const startCall = require('./call.js');
 const files = require('./files.js');
 const createPrograms = require('./programs.js');
+const createPhone = require('./phone.js');
 
 const WIN = process.platform === 'win32';
 const MAX_HELPERS = 3; // for each agent, at the same time
@@ -19,7 +20,7 @@ const TURN_LIMIT_MS = 30 * 60 * 1000;
 const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT' };
 const other = (a) => (a === 'claude' ? 'chatgpt' : 'claude');
 
-module.exports = function createServer({ data: DATA, agentsDir, projectsDir, key, fetch, packages, updates, snap, icon, onIdle = () => {} }) {
+module.exports = function createServer({ data: DATA, agentsDir, projectsDir, key, fetch, packages, updates, snap, icon, awake, onIdle = () => {} }) {
 const preview = files.createPreviews(snap, icon);
 fs.mkdirSync(DATA, { recursive: true });
 
@@ -86,7 +87,9 @@ const broadcast = (v) => { const d = `data: ${JSON.stringify(v)}\n\n`; for (cons
 function push(room) {
   const data = `data: ${JSON.stringify({ type: 'room', room: publicRoom(room) })}\n\n`;
   for (const res of listeners) res.write(data);
+  phone?.news(publicRoom(room));
 }
+let phone = null; // your phone's way in, see phone.js
 function addMessage(room, from, text, extra = {}) {
   // Anything new you ask for answers the open card.
   if ((from === 'you' && !extra.live) || extra.request) for (const m of room.messages) if (m.choice && !m.choice.closed) m.choice.closed = true;
@@ -589,8 +592,13 @@ const known = (a) => { if (!Object.hasOwn(NAMES, a)) throw new Oops('Unknown age
 const api = {
   async state() {
     for (const a of ['claude', 'chatgpt']) if (agents.status[a].state !== 'ready') agents.check(a);
-    return { rooms: [...rooms.values()].map(publicRoom), agents: agents.status, settings, windows: WIN, update: updates?.status };
+    return { rooms: [...rooms.values()].map(publicRoom), agents: agents.status, settings, windows: WIN, update: updates?.status, phone: phone.status() };
   },
+  // These four are only for this window. A phone can't reach them.
+  async phone({ on }) { return phone.turn(on === true); },
+  async phoneAwake({ on }) { return phone.awake(on === true); },
+  async phoneCode() { return phone.code(); },
+  async phoneRemove({ id }) { return phone.remove(String(id)); },
   async checkUpdate() { updates?.check(true); return {}; },
   async installUpdate() { try { updates?.install(); } catch (e) { throw new Oops(e.message); } return {}; },
   async install({ agent }) { agents.install(known(agent)); return {}; },
@@ -656,6 +664,8 @@ const api = {
     writeJson(settingsFile, settings); return settings;
   },
 };
+
+phone = createPhone({ file: path.join(DATA, 'phone.json'), api, body, awake, rooms: () => [...rooms.values()].map(publicRoom), look: () => settings.look, changed: (p) => broadcast({ type: 'phone', phone: p }) });
 
 const server = http.createServer(async (req, res) => {
   const json = (code, v) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
@@ -724,6 +734,6 @@ return {
       resolve(p);
     });
   }),
-  stopAll() { programs.stopAll(); for (const id of [...calls.keys()]) closeCall(id); for (const r of runs.values()) { r.stopped = true; killTree(r.child); } agents.stopAll(); },
+  stopAll() { phone.stop(); programs.stopAll(); for (const id of [...calls.keys()]) closeCall(id); for (const r of runs.values()) { r.stopped = true; killTree(r.child); } agents.stopAll(); },
 };
 };

@@ -15,6 +15,7 @@ async function until(what, test, seconds) { const end = Date.now() + seconds * 1
   spawnSync('taskkill', ['/IM', 'Agent Room.exe', '/F']);
   execFileSync(process.execPath, [path.join(__dirname, 'app.js'), exe], { stdio: 'inherit' });
   execFileSync(process.execPath, [path.join(__dirname, 'room.js'), exe], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(__dirname, 'phone.js'), exe], { stdio: 'inherit' });
 
   const next = path.join(root, 'out-next');
   const feed = http.createServer((q, s) => { const f = path.join(next, path.basename(new URL(q.url, 'http://x').pathname)); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-length': fs.statSync(f).size }); fs.createReadStream(f).pipe(s); });

@@ -30,6 +30,12 @@ Turn on "Run programs on this computer" in Settings to let Claude and ChatGPT as
 
 Paste a screenshot, drop files on the window, or click Attach. Both agents see the pictures themselves. Files are saved in the project, in `photos` and `attachments`.
 
+## Use it from your iPhone
+
+Turn on "Use Agent Room from my phone" in Settings and follow the steps there. Your PC and your iPhone both need the free Tailscale app, signed in to the same account. Scan the code on the screen, add the page to your Home Screen, open it and type the 8-digit code. Then you can chat, answer cards, press Allow, and get alerts when they need you.
+
+It's off until you turn it on. The link works only between your own devices, each phone needs a code from your PC, and you can remove a phone at any time. Your PC has to be on with Agent Room open. A phone can't change Settings or start programs by itself. Turning on HTTPS in Tailscale puts your PC's Tailscale name on a public list of web certificates, so rename the PC in Tailscale first if its name is private.
+
 ## Sounds
 
 A soft note plays when one of them writes, and two rising notes play when they need you or are finished. Choose which ones you hear under Notification sound in Settings. Sounds stay off while voice is on.

@@ -43,6 +43,7 @@ header h1{font-size:calc(var(--fs) + 1px);font-weight:600;overflow:hidden;text-o
 #pane .top{padding:8px 10px 8px 18px;border-bottom:1px solid var(--line)}#pane h2{flex:1;min-width:0;font-size:var(--fs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pane .top .more{margin:0 0 4px}
 #paneBody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}#paneBody pre{flex:1 0 auto;margin:0;border-radius:0;padding:16px 18px;background:none;white-space:pre-wrap;overflow-wrap:anywhere}#paneBody img{margin:auto;max-width:100%;display:block}
 .file .shot:has(.packed){aspect-ratio:auto;min-height:124px;flex:1}.packed{display:grid;justify-items:center;gap:8px;color:var(--soft)}.file .packed img,.packed img{width:48px;height:48px;object-fit:contain}.inside{display:grid;gap:14px;padding:24px 18px;justify-items:start}.inside .packed{display:flex;align-items:center;gap:12px}#paneBody .packed img{margin:0}#paneBody .inside pre{justify-self:stretch;padding:12px;background:var(--side);border-radius:8px}
+.qr{width:100%;max-width:230px;background:#fff;border-radius:12px;justify-self:center}.code{font-size:30px;font-weight:700;letter-spacing:3px;text-align:center;font-variant-numeric:tabular-nums}#phoneBox{overflow-wrap:anywhere}#phoneBox:empty{display:none}
 .hear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .soft{color:var(--soft);font-size:calc(var(--fs) - 1px)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -214,6 +215,11 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
       <div><label class="lab" for="speed">Talking speed <output id="speedOut"></output></label><input type="range" id="speed" min="0.7" max="1.8" step="0.1"></div>
     </div></fieldset>
     <label class="check"><input type="checkbox" id="programs"><span><b>Run programs on this computer</b><br><span class="soft">Claude and ChatGPT can ask to install tools, run things and open what they make. You see every command, and nothing runs until you click Allow.</span></span></label>
+    <fieldset><legend>iPhone</legend><div class="voices">
+      <label class="check"><input type="checkbox" id="phoneOn"><span><b>Use Agent Room from my phone</b><br><span class="soft">Chat, answer cards and allow programs from your iPhone. Only phones you connect here get in, over a private Tailscale link.</span></span></label>
+      <div id="phoneBox" class="voices" role="status"></div>
+      <label class="check" id="awakeRow" hidden><input type="checkbox" id="phoneAwake"><span><b>Keep this PC awake</b><br><span class="soft">Your phone can't reach a sleeping PC. The screen can still turn off.</span></span></label>
+    </div></fieldset>
     <label class="check" id="fixRow" hidden><input type="checkbox" id="fix"><span><b>ChatGPT file access fix</b><br><span class="soft">Turn this on only if ChatGPT says it can't write files. It uses a simpler Windows safety sandbox with weaker protection.</span></span></label>
     <div class="row between"><div><b id="version"></b><div class="soft" id="updateState" role="status"></div></div><button type="button" class="outline" id="checkUpdate">Check for updates</button></div>
     <button type="button" class="outline" id="reset">Reset the look</button>
@@ -610,12 +616,40 @@ $('checkUpdate').onclick = () => call('checkUpdate').catch(showError);
 $('updateNow').onclick = () => { $('updateNow').disabled = true; call('installUpdate').catch((e) => { $('updateNow').disabled = false; $('updateText').textContent = e.message; }); };
 $('sounds').onchange = (e) => { sounds = e.target.value; call('settings', { sounds }).catch(showError); if (sounds !== 'off') chime(sounds); };
 $('programs').onchange = (e) => call('settings', { programs: e.target.checked }).catch(showError);
+// ---------- your phone ----------
+function qrPicture(rows) {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'), n = rows.length;
+  s.setAttribute('viewBox', `-4 -4 ${n + 8} ${n + 8}`); s.setAttribute('class', 'qr'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Code to scan with your iPhone camera');
+  p.setAttribute('d', rows.flatMap((r, y) => [...r].map((v, x) => (v === '1' ? `M${x} ${y}h1v1h-1z` : ''))).join('')); s.append(p); return s;
+}
+function showPhone(p) {
+  if (!p) return;
+  $('phoneOn').checked = p.stage !== 'off'; $('phoneAwake').checked = p.awake; $('awakeRow').hidden = p.stage === 'off';
+  const step = (text) => el('p', '', text), act = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }, page = (text, url) => act('solid', text, () => window.open(url)), out = [];
+  if (p.stage === 'starting') out.push(step('Getting ready'));
+  if (p.stage === 'missing') out.push(step('First, get Tailscale on this PC and sign in. It is free for personal use. This page moves on by itself.'), page('Get Tailscale', 'https://tailscale.com/download/windows'));
+  if (p.stage === 'signin') out.push(step('Tailscale is here but not connected. Open it from the icons next to the clock, then sign in and connect.'));
+  if (p.stage === 'consent') out.push(step('One click left. Allow HTTPS for your devices on the Tailscale page, then come back.'), page('Open the Tailscale page', p.link));
+  if (p.stage === 'problem') out.push(el('p', 'error', p.problem), step('Trying again every few seconds.'));
+  if (p.stage === 'ready') {
+    out.push(step('On your iPhone, get the Tailscale app and sign in with the same account. Then scan this with the camera:'), qrPicture(p.qr), el('p', 'soft', p.url));
+    if (p.code) out.push(step('Type this code on your iPhone. It works once, for 10 minutes.'), el('div', 'code', p.code.slice(0, 4) + ' ' + p.code.slice(4)));
+    else out.push(act('solid', 'Show a code', () => call('phoneCode').catch(showError)));
+  }
+  if (p.stage !== 'off') for (const d of p.devices) {
+    const r = el('div', 'row between nowrap'), l = el('div'); l.append(el('b', '', d.name), el('div', 'soft', (d.here ? 'Connected now' : 'Last here ' + new Date(d.seen).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + (d.alerts ? ', alerts on' : '')));
+    r.append(l, act('outline', 'Remove', () => call('phoneRemove', { id: d.id }).catch(showError))); out.push(r);
+  }
+  $('phoneBox').replaceChildren(...out);
+}
+$('phoneOn').onchange = (e) => call('phone', { on: e.target.checked }).catch(showError);
+$('phoneAwake').onchange = (e) => call('phoneAwake', { on: e.target.checked }).catch(showError);
 $('fix').onchange = (e) => call('settings', { sandboxFix: e.target.checked }).catch(showError);
 
 async function load() {
   const s = await call('state');
   rooms.clear(); for (const r of s.rooms) rooms.set(r.id, r);
-  showUpdate(s.update); agents = s.agents; $('fix').checked = s.settings.sandboxFix; $('programs').checked = s.settings.programs; $('sounds').value = sounds = s.settings.sounds; $('fixRow').hidden = !s.windows; if (!$('settings').open) { applyLook(s.settings.look, true); window.voice?.load(s.settings.voice); }
+  showUpdate(s.update); showPhone(s.phone); agents = s.agents; $('fix').checked = s.settings.sandboxFix; $('programs').checked = s.settings.programs; $('sounds').value = sounds = s.settings.sounds; $('fixRow').hidden = !s.windows; if (!$('settings').open) { applyLook(s.settings.look, true); window.voice?.load(s.settings.voice); }
   const saved = s.settings.lastRoom;
   if (!current && !previous && rooms.has(saved)) current = saved;
   draw();
@@ -648,7 +682,7 @@ function notify(was, now) {
 }
 es.onopen = () => { held = []; load().catch((e) => { $('openError').textContent = e.message; }).finally(() => { const news = held; held = null; for (const d of news) hear(d); }); };
 es.onmessage = (e) => { const d = JSON.parse(e.data); if (held) held.push(d); else hear(d); };
-function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } const was = rooms.get(d.room.id); notify(was, d.room); rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); if (open?.room === d.room.id && d.room.messages.slice(was?.messages.length).some((m) => m.files?.length)) openFile(open.room, open.file); }
+function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'phone') return showPhone(d.phone); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } const was = rooms.get(d.room.id); notify(was, d.room); rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); if (open?.room === d.room.id && d.room.messages.slice(was?.messages.length).some((m) => m.files?.length)) openFile(open.room, open.file); }
 </script>
 <script src="/voice/voice.js"></script>
 </body>

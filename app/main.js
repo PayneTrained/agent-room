@@ -1,6 +1,6 @@
 // The Agent Room window.
 'use strict';
-const { app, BrowserWindow, WebContentsView, Menu, dialog, ipcMain, net, session, shell } = require('electron');
+const { app, powerSaveBlocker, BrowserWindow, WebContentsView, Menu, dialog, ipcMain, net, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -13,7 +13,7 @@ app.setName('Agent Room');
 if (process.env.ROOM_HOME) app.setPath('userData', process.env.ROOM_HOME);
 app.setAppUserModelId('app.agentroom.desktop');
 
-let win = null, room = null, updates = null, quitting = false;
+let blocker = null, win = null, room = null, updates = null, quitting = false;
 
 async function start() {
   const user = app.getPath('userData');
@@ -22,6 +22,7 @@ async function start() {
   updates = createUpdates({ app, busy: () => room.busy(), changed: (s) => room?.announce({ type: 'update', update: s }) });
   room = createServer({
     updates, snap,
+    awake: (on) => { if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension'); else if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; } },
     icon: async (file) => { const i = await app.getFileIcon(file, { size: 'large' }); return i.isEmpty() ? null : i.toDataURL(); },
     data: path.join(user, 'projects'),
     agentsDir: path.join(local, 'agents'),
