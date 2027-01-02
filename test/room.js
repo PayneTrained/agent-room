@@ -4,6 +4,7 @@ const attach = require('./attach.js');
 const fs = require('fs'), os = require('os'), path = require('path');
 const installed = process.argv[2];
 const shots = path.join(__dirname, '..', 'shots'); fs.mkdirSync(shots, { recursive: true });
+const shoot = (f) => { const a = f.replace('.png', '-real.png'); try { require('child_process').execFileSync('import', ['-window', 'root', path.join(shots, a)], { stdio: 'ignore' }); } catch { /* only where there's a virtual screen */ } };
 const ok = (n, c, x = '') => { console.log(c ? 'PASS' : 'FAIL', n, x); if (!c) process.exitCode = 1; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const T = fs.mkdtempSync(os.tmpdir() + '/ar-'), F = T + '/f'; fs.mkdirSync(F);
@@ -32,12 +33,22 @@ const file = async (f, ms = 15000) => { const end = Date.now() + ms; while (!fs.
   await pg.evaluate("document.querySelector('.turn .made').scrollIntoView({block:'center'})"); await pg.screenshot({ path: path.join(shots, 'pictures.png') });
 
   await pg.click('#filesTab'); await until("document.querySelectorAll('#files .file').length===4 && document.querySelectorAll('#files img').length===3", 30000);
-  ok('files tab lists what they made', await pg.evaluate("filesTab.textContent==='Files (4)' && !document.querySelector('#files').textContent.includes('mine.txt')"));
+  ok('files tab lists what they made', await pg.evaluate("filesTab.textContent==='Files (4)' && !chatTab.hidden && !document.querySelector('#files').textContent.includes('mine.txt')"));
   await pg.screenshot({ path: path.join(shots, 'files.png') });
-  await pg.click('#files .file:has-text("game.js")'); await until("viewer.open"); ok('reads code in the app', await pg.evaluate("viewerText.textContent.includes('line39')")); await pg.screenshot({ path: path.join(shots, 'viewer.png') }); await pg.click('#viewerClose');
+  await pg.click('#files .file:has-text("game.js")'); await until("!pane.hidden"); ok('code opens beside the chat', await pg.evaluate("paneBody.textContent.includes('line39') && paneOutside.hidden")); await pg.screenshot({ path: path.join(shots, 'viewer.png') });
+  // A page runs for real in the side panel, lined up with its spot and cut off from the app.
+  await pg.click('#chatTab'); await pg.click('.turn .file:has-text(".html")'); await until("open?.page"); await wait(1200);
+  const beside = async () => (await (await fetch('http://127.0.0.1:9335/json')).json()).filter((t) => t.url.startsWith('file:'));
+  const ask = async (code) => { const s = new WebSocket((await beside())[0].webSocketDebuggerUrl); await new Promise((r) => { s.onopen = r; }); const got = new Promise((r) => { s.onmessage = (m) => r(JSON.parse(m.data).result.result.value); }); s.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true } })); const v = await got; s.close(); return v; };
+  const spot = await pg.evaluate('(() => { const r = paneBody.getBoundingClientRect(); return [r.width, r.height].map(Math.round).join(); })()');
+  ok('a page opens beside the chat', (await beside()).length === 1 && await ask('[innerWidth, innerHeight].join()') === spot, spot);
+  ok('the page is cut off from the app', await ask(`fetch('${pg.url()}api/state', { method: 'POST', mode: 'no-cors' }).then(() => 'x', () => 'x').then(() => typeof desktop + typeof require)`) === 'undefinedundefined' && await ask(`new Promise((r) => { const i = document.createElement('script'); i.onload = () => r('in'); i.onerror = () => r('out'); i.src = '${pg.url()}voice/voice.js'; document.body.append(i); })`) === 'out');
+  await ask("location.href = 'https://example.com/'; 1"); await wait(500); ok('the page stays in the project', (await beside()).length === 1);
+  await pg.evaluate("log.scrollTop = log.scrollHeight"); await wait(300); shoot('beside.png');
+  await pg.click('#paneClose'); await wait(400); ok('closing it ends the page', (await beside()).length === 0 && await pg.evaluate('pane.hidden'));
   ok('stays inside the project', await pg.evaluate("call('preview',{id:current,file:'../projects/settings.json'}).then((p)=>p.kind==='gone')"));
 
-  await pg.click('#chatTab'); await pg.click('.picks button:nth-child(2)');
+  await pg.click('.picks button:nth-child(2)');
   await until("[...document.querySelectorAll('.say')].some((x)=>x.textContent.includes('building that one'))");
   ok('the click reaches them', await pg.evaluate("rooms.get(current).messages.some((m)=>m.from==='you'&&m.text==='I pick \"Side list\".') && document.querySelector('.picks button:nth-child(2)').getAttribute('aria-pressed')==='true' && document.querySelector('.picks button').disabled"));
   await until("!rooms.get(current).running", 30000);

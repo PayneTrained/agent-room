@@ -1,9 +1,10 @@
 // The Agent Room window.
 'use strict';
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, session, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, dialog, ipcMain, net, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const createServer = require('./server.js');
 const createUpdates = require('./updates.js');
 const snap = require('./snap.js');
@@ -44,7 +45,7 @@ async function start() {
   win = new BrowserWindow({
     width: Math.max(760, Number(size.width) || 1280), height: Math.max(560, Number(size.height) || 820),
     minWidth: 480, minHeight: 520, show: false, title: 'Agent Room',
-    backgroundColor: room.settings.look.theme === 'dark' ? '#12191e' : '#eef2f4',
+    backgroundColor: room.settings.look.theme === 'dark' ? '#211f1c' : '#faf9f5',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
   });
   if (size.maximized) win.maximize();
@@ -93,6 +94,36 @@ async function start() {
     shell.showItemInFolder(f.path);
     return 'shown';
   });
+  // Web pages the agents make open beside the chat, cut off from the app: no key, no preload, nothing kept.
+  let pane = null;
+  const closePane = () => { if (!pane) return; const { view } = pane; pane = null; win?.contentView.removeChildView(view); view.webContents.close(); };
+  ipcMain.handle('pane-open', async (e, id, file) => {
+    const f = mine(e) && room.fileOf(id, file);
+    if (!f || !/\.html?$/i.test(f.path)) { if (mine(e)) closePane(); return 'gone'; }
+    if (!pane) {
+      const own = session.fromPartition('file-pane');
+      own.setPermissionRequestHandler((_w, _p, done) => done(false));
+      own.setPermissionCheckHandler(() => false);
+      own.removeAllListeners('will-download'); own.on('will-download', (x) => x.preventDefault());
+      const view = new WebContentsView({ webPreferences: { session: own, sandbox: true, contextIsolation: true, nodeIntegration: false, safeDialogs: true } });
+      pane = { view };
+      view.setVisible(false); view.setBackgroundColor('#ffffff');
+      view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      // Links between the project's own pages work. Everything else stays put.
+      view.webContents.on('will-navigate', (x, url) => { try { const root = fs.realpathSync(room.folderOf(pane.id)), r = path.relative(root, fs.realpathSync(fileURLToPath(url))); if (r && !r.startsWith('..') && !path.isAbsolute(r) && /\.html?$/i.test(r)) return; } catch { /* not one of its files */ } x.preventDefault(); });
+      win.contentView.addChildView(view);
+    }
+    pane.id = id;
+    pane.view.webContents.loadURL(pathToFileURL(f.path).href).catch(() => {});
+    return 'shown';
+  });
+  ipcMain.handle('pane-place', (e, at) => {
+    if (!mine(e) || !pane) return;
+    if (at) { const z = win.webContents.getZoomFactor(), [x, y, width, height] = at.map((n) => Math.round(n * z)); pane.view.setBounds({ x, y, width, height }); }
+    pane.view.setVisible(!!at);
+  });
+  ipcMain.handle('pane-close', (e) => { if (mine(e)) closePane(); });
+  win.webContents.on('did-navigate', closePane);
   await win.loadURL(home);
 }
 

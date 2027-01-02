@@ -6,16 +6,17 @@
 <title>Agent Room</title>
 <style>
 @font-face{font-family:"figtree";src:url(/fonts/figtree.woff2) format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:"source-serif";src:url(/fonts/source-serif.woff2) format("woff2");font-weight:200 900;font-display:swap}
 @font-face{font-family:"nunito";src:url(/fonts/nunito.woff2) format("woff2");font-weight:100 1000;font-display:swap}
 @font-face{font-family:"lexend";src:url(/fonts/lexend.woff2) format("woff2");font-weight:100 1000;font-display:swap}
 @font-face{font-family:"jetbrains-mono";src:url(/fonts/jetbrains-mono.woff2) format("woff2");font-weight:100 1000;font-display:swap}
-:root{color-scheme:light;--ink:#17242d;--soft:#4d5f6a;--ground:#eef2f4;--panel:#fff;--line:#d3dce1;--edge:#7d8d97;--chosen:#dbe5ea;--strong:#17242d;--on-strong:#fff;--bad:#a3201b;--ring:#3b78c4;
+:root{color-scheme:light;--ink:#23221f;--soft:#65635b;--ground:#faf9f5;--side:#f3f1ea;--panel:#fff;--line:#e0dccf;--edge:#8c887b;--chosen:#e7e3d7;--strong:var(--claude-bg);--on-strong:#fff;--bad:#a3201b;--book:"source-serif",Georgia,serif;--reply:var(--book);--ring:#3b78c4;
 --claude-bg:#b4501c;--gpt-bg:#1d4f91;--mix:black;--keep:88%;--font:figtree;--fs:15px;--r:20px;--gap:20px;--pad:12px;--tip:min(4px,var(--r));
 --claude:color-mix(in srgb,var(--claude-bg) var(--keep),var(--mix));--gpt:color-mix(in srgb,var(--gpt-bg) var(--keep),var(--mix))}
-:root[data-theme=dark]{color-scheme:dark;--ink:#e8eef1;--soft:#a9b8c1;--ground:#12191e;--panel:#1e282f;--line:#34424b;--edge:#7f919c;--chosen:#36464f;--strong:#e8eef1;--on-strong:#12191e;--bad:#ff9c94;--ring:#8ebcff;--mix:white;--keep:40%}
+:root[data-theme=dark]{color-scheme:dark;--ink:#f0eee6;--soft:#b5b1a5;--ground:#262522;--side:#1e1d1a;--panel:#32302c;--line:#45423c;--edge:#918c7f;--chosen:#433f38;--bad:#ff9c94;--ring:#8ebcff;--mix:white;--keep:40%}
 :root[data-spacing=tight]{--gap:10px;--pad:8px}:root[data-spacing=roomy]{--gap:32px;--pad:18px}
-:root[data-tasks=left] aside{order:-1}:root[data-tasks=hidden] aside{display:none}
-*{box-sizing:border-box}
+:root[data-tasks=hidden] aside{display:none}:root[data-reply=plain]{--reply:inherit}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 body{display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;background:var(--ground);color:var(--ink);font:var(--fs)/1.5 var(--font),"Segoe UI",system-ui,sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;min-height:44px;border-radius:calc(var(--r) + 2px);border:0;padding:0 18px;background:transparent}
@@ -28,43 +29,54 @@ h1,h2,p{margin:0}
 [hidden]{display:none!important}
 #app{display:flex;flex:1;min-height:0}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 32px;border-bottom:1px solid var(--line)}
-header h1{font-size:calc(var(--fs) + 5px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 20px;min-height:60px}
+header h1{font-size:calc(var(--fs) + 1px);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .row{flex-wrap:nowrap;min-width:0}
+#side{flex:none;width:258px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:16px 10px 10px}
+#side .brand{font:600 calc(var(--fs) + 7px)/1.3 var(--book);padding:0 12px 12px}
+#side button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:6px 12px;text-align:left;border-radius:min(10px,var(--r))}
+#side button:hover:enabled{background:color-mix(in srgb,var(--chosen) 55%,transparent)}#side button[aria-current=true],#side button[aria-pressed=true]{background:var(--chosen);font-weight:600}
+#side h2{font-size:calc(var(--fs) - 2px);font-weight:600;color:var(--soft);padding:16px 12px 6px}
+#scroll{flex:1;min-height:0;overflow-y:auto;margin-bottom:8px}#projects b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#projects .soft{flex:none;font-weight:400}
+#side aside{width:auto;border:0;padding:0;overflow:visible;background:none;gap:0}#side aside :is(.task,.helper,#tasks>p,#helpersNote){margin:0 12px 10px}#side #helpers{margin:0}#side .task{padding-bottom:10px}
+.tight #side{display:none}.tight #side.open{display:flex;position:fixed;inset:0 auto 0 0;z-index:4;box-shadow:0 0 40px #0004}#menu{display:none}.tight #menu{display:block}
+.full main{display:none}#pane{flex:0 0 clamp(340px,38%,960px);min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel)}.full #pane{flex:1}
+#pane .top{padding:8px 10px 8px 18px;border-bottom:1px solid var(--line)}#pane h2{flex:1;min-width:0;font-size:var(--fs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pane .top .more{margin:0 0 4px}
+#paneBody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}#paneBody pre{flex:1 0 auto;margin:0;border-radius:0;padding:16px 18px;background:none;white-space:pre-wrap;overflow-wrap:anywhere}#paneBody img{margin:auto;max-width:100%;display:block}
+.hear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .soft{color:var(--soft);font-size:calc(var(--fs) - 1px)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 select{min-height:44px;border:1px solid var(--line);border-radius:calc(var(--r) + 2px);background:var(--panel);padding:0 14px;max-width:220px}
-#log{flex:1;overflow-y:auto;padding:28px 32px;display:flex;flex-direction:column;gap:var(--gap)}
-.you{align-self:flex-end;max-width:min(560px,90%);background:var(--strong);color:var(--on-strong);padding:var(--pad) 18px;border-radius:var(--r) var(--r) var(--tip) var(--r);white-space:pre-wrap;overflow-wrap:anywhere}
-.turn{display:flex;gap:12px;max-width:720px}
-.turn>div:last-child{min-width:0}
+#log{flex:1;overflow-y:auto;padding:16px max(20px,calc((100% - 720px)/2)) 28px;display:flex;flex-direction:column;gap:var(--gap)}
+.you{align-self:flex-end;max-width:min(560px,90%);background:var(--chosen);padding:var(--pad) 18px;border-radius:var(--r);white-space:pre-wrap;overflow-wrap:anywhere}
+.turn{flex:none;min-width:0}.turn>.face{float:left;width:24px;height:24px;font-size:12px;margin-right:8px}.turn .who{line-height:24px;margin-bottom:6px}
 .face{flex:none;width:36px;height:36px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700}
 .claude .face{background:var(--claude-bg)}.chatgpt .face{background:var(--gpt-bg)}
 .who{font-weight:700}.claude .who{color:var(--claude)}.chatgpt .who{color:var(--gpt)}
-.say{background:var(--panel);padding:var(--pad) 18px;border-radius:var(--tip) var(--r) var(--r) var(--r);overflow-wrap:anywhere}
+.say{overflow-wrap:anywhere}.say p{font-family:var(--reply);font-size:calc(var(--fs) + 2px);line-height:1.6}.say pre{background:var(--side)}
 .say p{white-space:pre-wrap}.say p+p,.say pre{margin:10px 0 0}
 pre{background:var(--ground);padding:12px;border-radius:8px;overflow-x:auto}
 code,pre{font-family:Consolas,ui-monospace,monospace;font-size:calc(var(--fs) - 1px)}
 .files{margin-top:6px;overflow-wrap:anywhere}
 .note{align-self:center;text-align:center;color:var(--soft);max-width:560px}
 .note button{margin-top:8px}
-.busy{align-items:center;font-weight:600}
+.busy .who{margin:0}
 .busy .face{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.5}}
 @media (prefers-reduced-motion:reduce){.busy .face,.helper.working .face{animation:none}}
-form.send{margin:0 32px 24px;background:var(--panel);border-radius:var(--r);padding:14px 14px 14px 20px;display:flex;flex-direction:column;gap:8px}
+form.send{width:calc(100% - 40px);max-width:760px;margin:0 auto 20px;background:var(--panel);border:1px solid var(--line);box-shadow:0 3px 14px #0000000d;border-radius:var(--r);padding:16px 12px 12px 18px;display:flex;flex-direction:column;gap:8px}
 textarea{border:0;resize:none;width:100%;min-height:48px;max-height:200px;background:transparent}
 textarea:focus-visible{outline:0}
 form.send:focus-within{outline:2px solid var(--ring)}
 .between{justify-content:space-between}
 .pick button[aria-pressed=true]{background:var(--chosen);font-weight:600}
-.pick button{color:var(--soft)}.pick button[aria-pressed=true]{color:var(--ink)}
-aside{width:330px;background:var(--panel);padding:24px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.between>.row:last-child{margin-left:auto}.pick{gap:4px}.send .between button{padding:0 12px}.pick button{color:var(--soft)}.pick button[aria-pressed=true]{color:var(--ink)}
+aside{flex:none;width:320px;background:var(--side);border-left:1px solid var(--line);padding:24px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
 aside h2{font-size:calc(var(--fs) + 2px)}
 .task{display:flex;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .task b{font-weight:600;overflow-wrap:anywhere}
 .task .soft{white-space:nowrap}
 #start{margin:auto;padding:32px;width:min(560px,100%);display:flex;flex-direction:column;gap:20px}
-#start h1{font-size:30px;line-height:1.2}
+#start h1{font:600 32px/1.2 var(--book)}
 #start form{display:flex;flex-direction:column;gap:8px}
 #start label{font-weight:600}
 #start input{min-height:48px;border:1px solid var(--edge);border-radius:min(12px,var(--r));padding:0 14px;background:var(--panel);width:100%}
@@ -74,7 +86,7 @@ aside h2{font-size:calc(var(--fs) + 2px)}
 progress{width:100%;height:10px;accent-color:var(--strong)}
 a{color:var(--gpt)}
 .error{color:var(--bad);font-weight:600}
-dialog{position:fixed;inset:16px 16px 16px auto;margin:0;width:min(340px,calc(100vw - 32px));max-height:none;height:auto;overflow-y:auto;border:1px solid var(--edge);border-radius:var(--r);padding:22px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px #0004;z-index:5}
+dialog{position:fixed;inset:16px auto 16px 270px;margin:0;width:min(340px,calc(100vw - 32px));max-height:none;height:auto;overflow-y:auto;border:1px solid var(--edge);border-radius:var(--r);padding:22px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px #0004;z-index:5}
 dialog form{display:flex;flex-direction:column;gap:18px}
 fieldset{border:0;padding:0;margin:0;min-width:0}legend,.lab{font-weight:600;padding:0;margin-bottom:6px;display:flex;justify-content:space-between;width:100%}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
@@ -89,14 +101,14 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend,.lab{font-weight:600;pad
 input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
 .check{display:flex;gap:12px}.check input{width:20px;height:20px;flex:none}
 #updateBar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;padding:8px 16px;background:var(--chosen)}
-.voicebar{margin:0 32px 10px;padding:8px 8px 8px 18px;min-height:60px;background:var(--panel);border-radius:var(--r);display:flex;align-items:center;gap:12px}
+.tight #settings{left:16px}.voicebar{width:calc(100% - 40px);max-width:760px;margin:0 auto 10px;border:1px solid var(--line);padding:8px 8px 8px 18px;min-height:60px;background:var(--panel);border-radius:var(--r);display:flex;align-items:center;gap:12px}
 .voicebar .dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--soft)}
 .voicebar[data-state=listening] .dot{background:var(--ring);box-shadow:0 0 0 calc(var(--level,0)*12px) color-mix(in srgb,var(--ring) 35%,transparent)}
 .voicebar #voiceText{flex:1;min-width:0}
 .voicebar.error .dot{background:var(--bad)}
 #talk[aria-pressed=true],#voiceChat[aria-pressed=true]{background:var(--chosen)}
 .made{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
-.turn .made{margin-top:10px}.turn:has(.made)>div:last-child{flex:1}.turn .made:has(>:only-child){grid-template-columns:minmax(0,480px)}
+.turn .made{margin-top:10px}.turn .made:has(>:only-child){grid-template-columns:minmax(0,480px)}
 .file{display:flex;flex-direction:column;min-width:0;padding:0;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:min(14px,var(--r));overflow:hidden}
 .file:hover{border-color:var(--edge)}
 .file .shot{width:100%;aspect-ratio:8/5;overflow:hidden;background:var(--ground);border-bottom:1px solid var(--line);display:grid;place-items:center;color:var(--soft)}
@@ -117,18 +129,13 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
 .picks .words{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:12px 14px;width:100%}.picks .words>:nth-child(n+3){grid-column:2}
 .picks i{font-style:normal;font-weight:700;color:var(--soft)}.picks em{font-style:normal;font-weight:600;font-size:12px;padding:1px 8px;margin-left:8px;border-radius:99px;background:var(--chosen);white-space:nowrap}
 .picks button[aria-pressed=true]{border-color:var(--strong);box-shadow:0 0 0 1px var(--strong);opacity:1}
-.turn:has(.choice)>div:last-child{flex:1}
 .step pre{margin:0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.step details pre{margin-top:8px}.step summary{cursor:pointer}
 #photos button{position:relative;padding:0;width:84px;height:84px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--ground)}#photos img{width:100%;height:100%;object-fit:cover;display:block}
 #photos span{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--strong);color:var(--on-strong);line-height:1}
 #photos .chip{width:auto;height:auto;min-height:44px;max-width:280px;padding:8px 40px 8px 14px;overflow-wrap:anywhere;text-align:left}.sent .chip{min-height:40px;padding:6px 14px;color:var(--ink);overflow-wrap:anywhere;text-align:left}
 .sent{display:flex;flex-wrap:wrap;gap:8px}.you:has(.sent){display:grid;gap:10px}.sent button{padding:0;border-radius:12px;overflow:hidden;background:var(--panel);color:var(--soft)}.sent button:not(.chip){background:transparent;justify-self:start}.sent .shot{display:grid;place-items:center;min-width:120px;min-height:90px}.sent img{display:block;max-width:360px;max-height:260px}
-.tabs{display:flex;gap:6px;padding:10px 32px 0}.tabs button{min-height:40px;color:var(--soft)}.tabs button[aria-selected=true]{background:var(--chosen);color:var(--ink);font-weight:600}
-#files{flex:1;overflow-y:auto;padding:20px 32px 28px}
-#viewer{inset:0;margin:auto;width:min(900px,calc(100vw - 48px));height:min(760px,calc(100vh - 48px));flex-direction:column;gap:14px;overflow:hidden}#viewer[open]{display:flex}
-#viewer h2{font-size:calc(var(--fs) + 2px);overflow-wrap:anywhere;min-width:0;flex:1}#viewer pre{flex:1;margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}#viewer::backdrop{background:#0006}
+#files{flex:1;overflow-y:auto;padding:12px 20px 28px}
 .voices{display:grid;gap:12px}.voices select{width:100%;max-width:none}
-@media (max-width:860px){.tabs,#files{padding-left:16px;padding-right:16px}body{height:auto;min-height:100vh}#app{flex-direction:column}aside{width:auto}header,#log{padding-left:16px;padding-right:16px}form.send{margin:0 16px 16px}.voicebar{margin:0 16px 10px}#log{max-height:none}}
 </style>
 </head>
 <body>
@@ -146,40 +153,45 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
   <button class="outline" id="back" hidden>Back to your project</button>
 </div>
 <div id="app" hidden>
+  <nav id="side" aria-label="Projects and tools">
+    <div class="brand">Agent Room</div>
+    <button type="button" id="newRoom">New project</button>
+    <button type="button" id="filesTab" aria-pressed="false">Files</button>
+    <button type="button" id="voiceChat" aria-pressed="false">Voice chat</button>
+    <button type="button" id="showFolder">Open folder</button>
+    <div id="scroll"><h2>Projects</h2><div id="projects"></div>
+  <aside id="doing"><h2>Who's doing what</h2><div id="tasks" style="display:contents"></div><section id="helpers" aria-labelledby="helpersTitle" hidden><h2 id="helpersTitle">Helpers</h2><div class="soft" id="helpersNote"></div><div id="helperList"></div></section></aside>
+    </div>
+    <button type="button" id="settingsBtn">Settings</button>
+  </nav>
   <main>
     <header>
-      <div><h1 id="title"></h1><div class="soft" id="where"></div></div>
-      <div class="row">
-        <select id="switch" aria-label="Switch project"></select>
-        <button class="outline" id="voiceChat" aria-pressed="false">Voice chat</button>
-        <button class="outline" id="showFolder">Open folder</button>
-        <button class="outline" id="newRoom">New project</button>
-        <button class="outline" id="settingsBtn">Settings</button>
-        <button class="solid" id="stop" hidden>Stop both</button>
-      </div>
+      <div class="row"><button type="button" class="outline" id="menu" aria-expanded="false" aria-controls="side">Menu</button><h1 id="title"></h1></div>
+      <div class="row"><button type="button" class="outline" id="chatTab" hidden>Back to chat</button><button type="button" class="solid" id="stop" hidden>Stop both</button></div>
     </header>
-    <div class="tabs" role="tablist"><button type="button" role="tab" id="chatTab" aria-controls="log" aria-selected="true">Chat</button><button type="button" role="tab" id="filesTab" aria-controls="files" aria-selected="false">Files</button></div>
-    <div id="log" role="tabpanel" aria-labelledby="chatTab" aria-live="polite"></div>
-    <div id="files" role="tabpanel" aria-labelledby="filesTab" hidden></div>
+    <div id="log" role="log" aria-label="Chat" aria-live="polite"></div>
+    <div id="files" role="region" aria-label="Files they made" hidden></div>
     <div class="voicebar" id="voiceBar" hidden><span class="dot" aria-hidden="true"></span><span id="voiceText" role="status"></span><button type="button" class="outline" id="skip" hidden>Skip</button></div>
     <form class="send" id="sendForm">
-      <label class="soft" for="msg">Message the room</label>
+      <label class="hear" for="msg">Message the room</label>
       <div class="row" id="photos" hidden></div>
       <textarea id="msg" rows="2" placeholder="Tell them what you want made, or paste a screenshot or file"></textarea>
       <p class="error" id="sendError" role="alert" hidden></p>
       <div class="row between">
         <div class="row pick" id="pick" role="group" aria-label="Who should answer">
           <button type="button" data-to="both" aria-pressed="true">Both</button>
-          <button type="button" data-to="claude" aria-pressed="false">Just Claude</button>
-          <button type="button" data-to="chatgpt" aria-pressed="false">Just ChatGPT</button>
+          <button type="button" data-to="claude" aria-pressed="false">Claude</button>
+          <button type="button" data-to="chatgpt" aria-pressed="false">ChatGPT</button>
         </div>
         <div class="row"><input type="file" id="photoFile" multiple hidden><button type="button" class="outline" id="addPhoto">Attach</button><button type="button" class="outline" id="talk" aria-pressed="false">Talk</button><button class="solid" id="sendBtn">Send</button></div>
       </div>
     </form>
   </main>
-  <aside><h2>Who's doing what</h2><div id="tasks" style="display:contents"></div><section id="helpers" aria-labelledby="helpersTitle" hidden><h2 id="helpersTitle">Helpers</h2><div class="soft" id="helpersNote"></div><div id="helperList"></div></section></aside>
+  <section id="pane" aria-labelledby="paneName" hidden>
+    <div class="top"><div class="row nowrap"><h2 id="paneName"></h2><button type="button" id="paneClose">Close</button></div><div class="more"><button type="button" id="paneOutside"></button><button type="button" id="paneFolder">Show in folder</button></div></div>
+    <div id="paneBody" tabindex="0" aria-label="The file"></div>
+  </section>
 </div>
-<dialog id="viewer" aria-labelledby="viewerName"><div class="row nowrap between"><h2 id="viewerName"></h2><button type="button" class="outline" id="viewerFolder">Show in folder</button><button type="button" class="solid" id="viewerClose">Close</button></div><pre id="viewerText" tabindex="0"></pre></dialog>
 <dialog id="settings" aria-labelledby="st">
   <form id="look">
     <div class="row between"><h2 id="st">Settings</h2><button type="button" class="solid" id="closeSettings">Done</button></div>
@@ -187,10 +199,11 @@ input[type=range]{width:100%;min-height:32px;accent-color:var(--strong)}
     <fieldset><legend>Claude's color</legend><div class="opts swatches"><label><input type="radio" name="claude" value="#b4501c" aria-label="Orange"><span class="sw" style="--c:#b4501c"></span></label><label><input type="radio" name="claude" value="#a32645" aria-label="Red"><span class="sw" style="--c:#a32645"></span></label><label><input type="radio" name="claude" value="#8b3a9e" aria-label="Purple"><span class="sw" style="--c:#8b3a9e"></span></label><label><input type="radio" name="claude" value="#7a5a12" aria-label="Gold"><span class="sw" style="--c:#7a5a12"></span></label></div></fieldset>
     <fieldset><legend>ChatGPT's color</legend><div class="opts swatches"><label><input type="radio" name="chatgpt" value="#1d4f91" aria-label="Blue"><span class="sw" style="--c:#1d4f91"></span></label><label><input type="radio" name="chatgpt" value="#0f6b6b" aria-label="Teal"><span class="sw" style="--c:#0f6b6b"></span></label><label><input type="radio" name="chatgpt" value="#2b6a4d" aria-label="Green"><span class="sw" style="--c:#2b6a4d"></span></label><label><input type="radio" name="chatgpt" value="#5a45a8" aria-label="Violet"><span class="sw" style="--c:#5a45a8"></span></label></div></fieldset>
     <fieldset><legend>Font</legend><div class="opts"><label><input type="radio" name="font" value="figtree"><span style="font-family:figtree">Figtree</span></label><label><input type="radio" name="font" value="nunito"><span style="font-family:nunito">Nunito</span></label><label><input type="radio" name="font" value="lexend"><span style="font-family:lexend">Lexend</span></label><label><input type="radio" name="font" value="jetbrains-mono"><span style="font-family:jetbrains-mono">JetBrains Mono</span></label></div></fieldset>
+    <fieldset><legend>Their messages</legend><div class="opts"><label><input type="radio" name="reply" value="book"><span style="font-family:var(--book)">Book style</span></label><label><input type="radio" name="reply" value="plain"><span>Same font</span></label></div></fieldset>
     <div><label class="lab" for="size">Text size <output id="sizeOut"></output></label><input type="range" id="size" name="size" min="13" max="20" step="1"></div>
     <fieldset><legend>Spacing</legend><div class="opts"><label><input type="radio" name="spacing" value="tight"><span>Tight</span></label><label><input type="radio" name="spacing" value="normal"><span>Normal</span></label><label><input type="radio" name="spacing" value="roomy"><span>Roomy</span></label></div></fieldset>
     <div><label class="lab" for="corners">Round corners <output id="cornersOut"></output></label><input type="range" id="corners" name="corners" min="0" max="24" step="2"></div>
-    <fieldset><legend>Task list</legend><div class="opts"><label><input type="radio" name="tasks" value="right"><span>Right</span></label><label><input type="radio" name="tasks" value="left"><span>Left</span></label><label><input type="radio" name="tasks" value="hidden"><span>Hidden</span></label></div></fieldset>
+    <fieldset><legend>Task list</legend><div class="opts"><label><input type="radio" name="tasks" value="left"><span>In the sidebar</span></label><label><input type="radio" name="tasks" value="right"><span>On the right</span></label><label><input type="radio" name="tasks" value="hidden"><span>Hidden</span></label></div></fieldset>
     <div class="voices"><label><b>Notification sound</b><select id="sounds"><option value="all">Every message</option><option value="need">Only when they need me</option><option value="off">Off</option></select></label></div>
     <fieldset><legend>Voice</legend><div class="voices">
       <label class="check"><input type="checkbox" id="readAloud"><span><b>Always read replies out loud</b><br><span class="soft">Voice chat reads them either way.</span></span></label>
@@ -331,25 +344,58 @@ function madeIn(m) {
   if (all.length > 4) { const more = el('div', 'more soft'); more.append('Also changed', ...all.slice(4, 24).map((f) => { const b = el('button', '', f); b.type = 'button'; b.onclick = () => openFile(current, f); return b; })); if (all.length > 24) more.append(`and ${all.length - 24} more`); out.push(more); }
   return out;
 }
-const OUTSIDE = /\.(html?|png|jpe?g|gif|webp|svg|bmp|pdf|docx|xlsx|pptx|csv|mp3|wav|m4a|ogg|mp4|webm|mov)$/i; // the rest is read here
+const PAGE = /\.html?$/i, PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i, OUTSIDE = /\.(bmp|pdf|docx|xlsx|pptx|csv|mp3|wav|m4a|ogg|mp4|webm|mov)$/i; // the rest is read here
+// ---------- the file open beside the chat ----------
+let open = null; // { room, file, page }
+async function outside(room, file) { if (await window.desktop?.openFile(room, file) === 'gone') throw new Error("That file isn't there any more."); }
 async function openFile(room, file) {
+  const mine = {}; openFile.last = mine;
   try {
-    const text = OUTSIDE.test(file) ? null : (await call('read', { id: room, file })).text;
-    if (text === null) { if (await window.desktop?.openFile(room, file) === 'gone') throw new Error("That file isn't there any more."); return; }
-    $('viewerName').textContent = file; $('viewerText').textContent = text || '(empty)';
-    $('viewerFolder').onclick = () => window.desktop?.showFolder(room, file);
-    $('viewer').showModal(); $('viewerText').scrollTop = 0;
+    if (OUTSIDE.test(file)) return await outside(room, file);
+    const page = PAGE.test(file) && !!window.desktop; let body = null;
+    if (!page && PICTURE.test(file)) { const p = await call('preview', { id: room, file }); if (p.kind === 'gone') throw new Error("That file isn't there any more."); if (p.kind !== 'picture') return await outside(room, file); body = el('img'); body.alt = file; body.src = p.src; }
+    else if (!page) { const { text } = await call('read', { id: room, file }); if (text === null) return await outside(room, file); body = el('pre', '', text || '(empty)'); }
+    if (openFile.last !== mine || room !== current) return;
+    if (page) { if (await desktop.openPane(room, file) === 'gone') { closePane(); throw new Error("That file isn't there any more."); } if (openFile.last !== mine || room !== current) return; }
+    else window.desktop?.closePane();
+    const again = open?.file === file, was = $('paneBody').scrollTop;
+    open = { room, file, page }; $('pane').hidden = false;
+    $('paneName').textContent = $('paneName').title = file; $('paneBody').replaceChildren(...(body ? [body] : [])); $('paneBody').scrollTop = again ? was : 0;
+    $('paneOutside').hidden = !page && !PICTURE.test(file); $('paneOutside').textContent = page ? 'Open in browser' : 'Open in photo app';
+    arrange();
   } catch (e) { showError(e); }
 }
-$('viewerClose').onclick = () => $('viewer').close();
+function closePane() { openFile.last = null; if (!open) return; open = null; $('pane').hidden = true; window.desktop?.closePane(); arrange(); }
+$('paneClose').onclick = () => { closePane(); $('msg').focus(); };
+$('paneFolder').onclick = () => window.desktop?.showFolder(open.room, open.file);
+$('paneOutside').onclick = () => outside(open.room, open.file).catch(showError);
+// Makes room: the sidebar tucks behind a Menu button when the window is narrow.
+function arrange() {
+  const root = document.documentElement, side = root.dataset.tasks === 'right' && !open && innerWidth >= 1100;
+  const log = $('log'), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  document.body.classList.toggle('tight', innerWidth < (open ? 1100 : 860)); document.body.classList.toggle('full', !!open && innerWidth < 760);
+  if (($('doing').parentNode === $('app')) !== side) (side ? $('app') : $('scroll')).append($('doing'));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  place();
+}
+// The page itself is a separate window laid over this spot, so it steps aside for anything that would cover it.
+function place() {
+  if (!open?.page) return;
+  const at = $('paneBody').getBoundingClientRect(), covered = [$('settings'), $('side')].some((x) => { const c = x.getBoundingClientRect(); return c.width && c.right > at.left + 1 && c.left < at.right; });
+  desktop.placePane($('app').hidden || covered ? null : [at.x, at.y, at.width, at.height]);
+}
+addEventListener('resize', arrange); new ResizeObserver(place).observe($('paneBody'));
+function menu(on) { $('side').classList.toggle('open', on); $('menu').setAttribute('aria-expanded', on); place(); }
+$('menu').onclick = (e) => { e.stopPropagation(); menu(!$('side').classList.contains('open')); };
+document.addEventListener('click', (e) => { if ($('side').classList.contains('open') && (!$('side').contains(e.target) || e.target.closest('button'))) menu(false); });
 let tab = 'chat', filesFor = null;
 function showTab(t) {
   tab = t; $('log').hidden = t !== 'chat'; $('files').hidden = t !== 'files';
-  for (const x of ['chat', 'files']) $(x + 'Tab').setAttribute('aria-selected', x === t);
+  $('chatTab').hidden = t === 'chat'; $('filesTab').setAttribute('aria-pressed', t === 'files');
   if (t === 'chat') $('log').scrollTop = $('log').scrollHeight;
 }
 $('chatTab').onclick = () => showTab('chat');
-$('filesTab').onclick = () => { filesFor = null; showTab('files'); drawFiles(rooms.get(current)); };
+$('filesTab').onclick = () => { if (tab === 'files') return showTab('chat'); filesFor = null; showTab('files'); drawFiles(rooms.get(current)); };
 async function drawFiles(room) {
   const now = room.id + '|' + room.messages.length;
   if (filesFor === now) return;
@@ -364,16 +410,16 @@ function showError(e) { $('sendError').textContent = e.message; $('sendError').h
 let shownCount = 0, shownRoom = null;
 function draw() {
   const room = rooms.get(current);
+  if (open && open.room !== current) closePane();
   $('start').hidden = !!room; $('app').hidden = !room;
   window.voice?.update(room);
   if (!room) return drawStart();
   document.title = room.name + ' - Agent Room';
   $('title').textContent = room.name;
-  $('where').textContent = room.folder;
+  $('title').title = room.folder;
   drawFiles(room);
   $('stop').hidden = !room.running;
-  $('switch').replaceChildren(...[...rooms.values()].map((r) => { const o = el('option', '', r.name + (r.running ? ' (working)' : '')); o.value = r.id; o.selected = r.id === current; return o; }));
-  $('switch').hidden = rooms.size < 2;
+  $('projects').replaceChildren(...[...rooms.values()].map((r) => { const b = el('button'); b.type = 'button'; b.title = r.folder; b.append(el('b', '', r.name)); if (r.running) b.append(el('span', 'soft', 'Working')); b.setAttribute('aria-current', r.id === current); b.onclick = () => { showTab('chat'); go(r.id); }; return b; }));
   const log = $('log');
   const atEnd = shownRoom !== room.id || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   if (shownRoom !== room.id) { log.replaceChildren(); shownCount = 0; shownRoom = room.id; }
@@ -505,17 +551,17 @@ $('newRoom').onclick = () => { previous = current; current = null; draw(); $('fo
 $('browse').onclick = async () => { const f = await window.desktop?.pickFolder(); if (f) { $('folder').value = f; $('folder').focus(); } };
 $('showFolder').onclick = () => window.desktop?.showFolder(current);
 $('back').onclick = () => go(previous && rooms.has(previous) ? previous : [...rooms.keys()].pop());
-$('switch').onchange = (e) => go(e.target.value);
-$('settingsBtn').onclick = () => $('settings').open ? $('settings').close() : $('settings').show();
-$('closeSettings').onclick = () => { $('settings').close(); $('settingsBtn').focus(); };
+$('settingsBtn').onclick = () => $('settings').open ? $('closeSettings').click() : ($('settings').show(), place());
+$('closeSettings').onclick = () => { $('settings').close(); place(); $('settingsBtn').focus(); };
 $('settings').onkeydown = (e) => { if (e.key === 'Escape') $('closeSettings').click(); };
-const DEFAULT_LOOK = { theme: 'light', claude: '#b4501c', chatgpt: '#1d4f91', font: 'figtree', size: 15, spacing: 'normal', corners: 20, tasks: 'right' };
+const DEFAULT_LOOK = { theme: 'light', claude: '#b4501c', chatgpt: '#1d4f91', font: 'figtree', size: 15, spacing: 'normal', corners: 20, tasks: 'left', reply: 'book' };
 function applyLook(v, fill) {
   const root = document.documentElement, f = $('look').elements;
-  root.dataset.theme = v.theme; root.dataset.spacing = v.spacing; root.dataset.tasks = v.tasks;
+  root.dataset.theme = v.theme; root.dataset.spacing = v.spacing; root.dataset.tasks = v.tasks; root.dataset.reply = v.reply;
   for (const [k, x] of [['--claude-bg', v.claude], ['--gpt-bg', v.chatgpt], ['--font', v.font], ['--fs', v.size + 'px'], ['--r', v.corners + 'px']]) root.style.setProperty(k, x);
   $('sizeOut').textContent = v.size; $('cornersOut').textContent = v.corners;
   if (fill) for (const k in v) f[k].value = v[k];
+  arrange();
 }
 let saveTimer;
 function saveLook(v) { clearTimeout(saveTimer); saveTimer = setTimeout(() => call('settings', { look: v }).catch(showError), 250); }
@@ -576,7 +622,7 @@ function notify(was, now) {
 }
 es.onopen = () => { held = []; load().catch((e) => { $('openError').textContent = e.message; }).finally(() => { const news = held; held = null; for (const d of news) hear(d); }); };
 es.onmessage = (e) => { const d = JSON.parse(e.data); if (held) held.push(d); else hear(d); };
-function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } notify(rooms.get(d.room.id), d.room); rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); }
+function hear(d) { if (d.type === 'saying') return window.voice?.midway(d); if (d.type === 'call') return window.voice?.callOver(d); if (d.type === 'update') return showUpdate(d.update); if (d.type === 'agents') { agents = d.agents; if (!current) drawStart(); return; } const was = rooms.get(d.room.id); notify(was, d.room); rooms.set(d.room.id, d.room); if (d.room.id === current) draw(); if (open?.room === d.room.id && d.room.messages.slice(was?.messages.length).some((m) => m.files?.length)) openFile(open.room, open.file); }
 </script>
 <script src="/voice/voice.js"></script>
 </body>

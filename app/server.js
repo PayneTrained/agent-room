@@ -41,10 +41,14 @@ const LOOK = {
   size: [15, 13, 14, 16, 17, 18, 19, 20],
   spacing: ['normal', 'tight', 'roomy'],
   corners: [20, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 22, 24],
-  tasks: ['right', 'left', 'hidden'],
+  tasks: ['left', 'right', 'hidden'],
+  reply: ['book', 'plain'],
 }; // the first value of each is the default
 const cleanLook = (v) => Object.fromEntries(Object.entries(LOOK).map(([k, ok]) => [k, ok.includes(v?.[k]) ? v[k] : ok[0]]));
 const settings = readJson(settingsFile, { sandboxFix: false });
+// The task list moved into the sidebar in 2.8.0. Anyone who hid it keeps it hidden.
+if (!settings.sidebar && settings.look?.tasks === 'right') settings.look.tasks = 'left';
+settings.sidebar = true;
 settings.look = cleanLook(settings.look);
 const cleanVoice = (v) => ({
   read: v?.read === true, live: v?.live !== false,
@@ -680,7 +684,7 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   }
   const font = url.pathname.match(/^\/fonts\/([a-z-]+)\.woff2$/)?.[1];
-  if (req.method === 'GET' && LOOK.font.includes(font)) {
+  if (req.method === 'GET' && (LOOK.font.includes(font) || font === 'source-serif')) {
     try {
       const file = fs.readFileSync(path.join(__dirname, 'fonts', font + '.woff2'));
       res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'max-age=86400' });
